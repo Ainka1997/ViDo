@@ -104,11 +104,14 @@ model UserTask {
   category    String    @default("personal") // "personal" | "home" | "work" | custom
   state       String    @default("active") // "active" | "completed" | "archived"
   completedAt DateTime?
+  deletedAt   DateTime?
+  deletionToken String?
   checkpoints String?   // JSON serialized checkpoints [{ id, timestamp, note }]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  @@index([userId])
+  @@index([userId, deletedAt])
+  @@index([deletedAt])
 }
 
 model UserCalendarEvent {

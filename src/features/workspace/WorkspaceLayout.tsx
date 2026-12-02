@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import {
   Routes,
   Route,
@@ -40,10 +40,20 @@ import {
   fetchUserTasks,
   createUserTask,
   updateUserTask,
+  deleteUserTask,
+  fetchPendingDeletions,
+  restoreUserTask,
+  TaskStoreApiError,
+  type PendingTaskDeletion,
 } from '../../lib/taskStore';
 
 export interface WorkspaceLayoutProps {
   isPreview?: boolean;
+}
+
+interface WorkspaceToast {
+  message: string;
+  tone: 'success' | 'error';
 }
 
 const TeamSpaceRouteWrapper: React.FC<{
@@ -181,7 +191,109 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<WorkspaceToast | null>(null);
+  const [pendingDeletions, setPendingDeletions] = useState<PendingTaskDeletion[]>([]);
+  const [restoringTaskIds, setRestoringTaskIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const toastTimeoutRef = useRef<number | null>(null);
+  const pendingDeletionOverridesRef = useRef(
+    new Map<string, PendingTaskDeletion | null>()
+  );
+
+  const showToast = (
+    message: string,
+    tone: WorkspaceToast['tone'] = 'success',
+    duration = 3500
+  ) => {
+    setToastMessage({ message, tone });
+    if (toastTimeoutRef.current !== null) {
+      window.clearTimeout(toastTimeoutRef.current);
+    }
+    toastTimeoutRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimeoutRef.current = null;
+    }, duration);
+  };
+
+  useEffect(
+    () => () => {
+      if (toastTimeoutRef.current !== null) {
+        window.clearTimeout(toastTimeoutRef.current);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    pendingDeletionOverridesRef.current.clear();
+    setPendingDeletions([]);
+    if (isPreview || !authUser?.uid) {
+      return;
+    }
+
+    let isCurrent = true;
+    fetchPendingDeletions(authUser.uid)
+      .then((deletions) => {
+        if (!isCurrent) return;
+
+        const mergedDeletions = new Map(
+          deletions.map((deletion) => [deletion.task.id, deletion])
+        );
+        for (const [taskId, override] of pendingDeletionOverridesRef.current) {
+          if (override) {
+            mergedDeletions.set(taskId, override);
+          } else {
+            mergedDeletions.delete(taskId);
+          }
+        }
+        setPendingDeletions(
+          Array.from(mergedDeletions.values()).sort(
+            (left, right) =>
+              Date.parse(right.deletedAt) - Date.parse(left.deletedAt)
+          )
+        );
+      })
+      .catch((error: unknown) => {
+        if (isCurrent) {
+          showToast(
+            error instanceof Error
+              ? error.message
+              : 'Unable to load pending task deletions.',
+            'error'
+          );
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [authUser?.uid, isPreview]);
+
+  useEffect(() => {
+    if (pendingDeletions.length === 0) return;
+    const expiries = pendingDeletions
+      .map((deletion) => Date.parse(deletion.undoExpiresAt))
+      .filter(Number.isFinite);
+    if (expiries.length === 0) return;
+
+    const nextExpiry = Math.min(...expiries);
+    const timeout = window.setTimeout(() => {
+      const now = Date.now();
+      setPendingDeletions((current) => {
+        const remaining = current.filter((deletion) => {
+          const isUnexpired = Date.parse(deletion.undoExpiresAt) > now;
+          if (!isUnexpired) {
+            pendingDeletionOverridesRef.current.set(deletion.task.id, null);
+          }
+          return isUnexpired;
+        });
+        return remaining;
+      });
+    }, Math.max(0, nextExpiry - Date.now()) + 10);
+
+    return () => window.clearTimeout(timeout);
+  }, [pendingDeletions]);
 
   const isSettingsRoute = location.pathname.endsWith('/settings');
   const showSettingsModal = isSettingsOpen || isSettingsRoute;
@@ -240,8 +352,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     if (!isPreview && authUser?.uid) {
       void createUserTask(newTask, authUser.uid).catch(() => undefined);
     }
-    setToastMessage(`Task "${newTask.title}" added to your workspace.`);
-    setTimeout(() => setToastMessage(null), 3500);
+    showToast(`Task "${newTask.title}" added to your workspace.`);
   };
 
   const handleToggleTask = (taskToToggle: SampleTask) => {
@@ -264,35 +375,147 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
       checkpoints: nextCheckpoints,
     };
 
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === taskToToggle.id
-          ? {
-              ...t,
-              ...updates,
-            }
-          : t
-      )
-    );
-    if (selectedTask && selectedTask.id === taskToToggle.id) {
-      setSelectedTask((prev) =>
-        prev
-          ? {
-              ...prev,
-              ...updates,
-            }
-          : null
+    const updatedTask = { ...taskToToggle, ...updates };
+    const applyUpdatedTask = (task: SampleTask) => {
+      setTasks((current) =>
+        current.map((item) => (item.id === task.id ? task : item))
       );
+      setSelectedTask((current) => (current?.id === task.id ? task : current));
+    };
+
+    if (isPreview) {
+      applyUpdatedTask(updatedTask);
+      showToast(
+        isNowCompleted
+          ? `Task "${taskToToggle.title}" marked as completed!`
+          : `Task "${taskToToggle.title}" reopened.`,
+        'success',
+        3000
+      );
+      return;
     }
-    if (!isPreview && authUser?.uid) {
-      void updateUserTask(taskToToggle.id, updates, authUser.uid).catch(() => undefined);
+
+    if (!authUser?.uid) {
+      showToast('Sign in again before updating this task.', 'error');
+      return;
     }
-    setToastMessage(
-      isNowCompleted
-        ? `Task "${taskToToggle.title}" marked as completed!`
-        : `Task "${taskToToggle.title}" reopened.`
+
+    void updateUserTask(taskToToggle.id, updates, authUser.uid)
+      .then((savedTask) => {
+        applyUpdatedTask(savedTask);
+        showToast(
+          isNowCompleted
+            ? `Task "${taskToToggle.title}" marked as completed!`
+            : `Task "${taskToToggle.title}" reopened.`,
+          'success',
+          3000
+        );
+      })
+      .catch((error: unknown) => {
+        showToast(
+          error instanceof Error ? error.message : 'Unable to update this task.',
+          'error'
+        );
+      });
+  };
+
+  const handleUpdateTask = async (
+    taskId: string,
+    updates: Partial<SampleTask>
+  ): Promise<SampleTask> => {
+    if (isPreview || !authUser?.uid) {
+      throw new Error('Sign in before editing a personal task.');
+    }
+
+    const updatedTask = await updateUserTask(taskId, updates, authUser.uid);
+    setTasks((current) =>
+      current.map((task) => (task.id === taskId ? updatedTask : task))
     );
-    setTimeout(() => setToastMessage(null), 3000);
+    setSelectedTask((current) =>
+      current?.id === taskId ? updatedTask : current
+    );
+    return updatedTask;
+  };
+
+  const handleDeleteTask = async (task: SampleTask): Promise<void> => {
+    if (isPreview || !authUser?.uid) {
+      throw new Error('Sign in before deleting a personal task.');
+    }
+
+    const deletion = await deleteUserTask(task.id, authUser.uid);
+    const pendingDeletion = {
+      task,
+      deletedAt: deletion.deletedAt,
+      undoExpiresAt: deletion.undoExpiresAt,
+      deletionToken: deletion.deletionToken,
+    };
+    pendingDeletionOverridesRef.current.set(task.id, pendingDeletion);
+    setTasks((current) => current.filter((item) => item.id !== task.id));
+    setSelectedTask((current) => (current?.id === task.id ? null : current));
+    setIsDetailOpen(false);
+    setPendingDeletions((current) => [
+      pendingDeletion,
+      ...current.filter((item) => item.task.id !== task.id),
+    ]);
+  };
+
+  const handleRestoreDeletion = async (deletion: PendingTaskDeletion) => {
+    if (!authUser?.uid) {
+      showToast('Sign in again before restoring this task.', 'error');
+      return;
+    }
+
+    setRestoringTaskIds((current) => new Set(current).add(deletion.task.id));
+    try {
+      const restoredTask = await restoreUserTask(
+        deletion.task.id,
+        deletion.deletionToken,
+        authUser.uid
+      );
+      pendingDeletionOverridesRef.current.set(deletion.task.id, null);
+      setTasks((current) =>
+        [
+          restoredTask,
+          ...current.filter((task) => task.id !== restoredTask.id),
+        ].sort(
+          (left, right) =>
+            new Date(right.createdAt).getTime() -
+            new Date(left.createdAt).getTime()
+        )
+      );
+      setPendingDeletions((current) =>
+        current.filter((item) => item.task.id !== deletion.task.id)
+      );
+      showToast(`Task "${restoredTask.title}" restored.`);
+    } catch (error) {
+      if (
+        error instanceof TaskStoreApiError &&
+        (error.status === 410 || error.code === 'UNDO_EXPIRED')
+      ) {
+        pendingDeletionOverridesRef.current.set(deletion.task.id, null);
+        setPendingDeletions((current) =>
+          current.filter((item) => item.task.id !== deletion.task.id)
+        );
+        showToast('The undo window has expired.', 'error');
+      } else if (error instanceof TaskStoreApiError && error.status === 404) {
+        pendingDeletionOverridesRef.current.set(deletion.task.id, null);
+        setPendingDeletions((current) =>
+          current.filter((item) => item.task.id !== deletion.task.id)
+        );
+        showToast('This task is no longer available to restore.', 'error');
+      } else {
+        showToast(
+          error instanceof Error ? error.message : 'Unable to restore this task.',
+          'error'
+        );
+      }
+    } finally {
+      setRestoringTaskIds((current) => {
+        const next = new Set(current);
+        next.delete(deletion.task.id);
+        return next;
+      });
+    }
   };
 
   const handleSignOut = () => {
@@ -582,6 +805,9 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
           setSelectedTask(null);
         }}
         onToggleTask={handleToggleTask}
+        onUpdateTask={isLive ? handleUpdateTask : undefined}
+        onDeleteTask={isLive ? handleDeleteTask : undefined}
+        categories={categoriesState.categories}
         isPreview={isPreview}
       />
 
@@ -603,24 +829,60 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         }}
       />
 
-      {/* Floating Confirmation Toast */}
-      {toastMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-6 right-6 z-50 bg-[var(--dark)] text-white px-4 py-3 rounded-xl shadow-2xl border border-white/20 flex items-center gap-3 animate-in fade-in slide-in-from-bottom-2 duration-200"
-        >
-          <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs shrink-0">
-            ✓
-          </div>
-          <p className="text-xs font-medium text-gray-100">{toastMessage}</p>
-          <button
-            onClick={() => setToastMessage(null)}
-            className="text-gray-400 hover:text-white text-xs ml-2 cursor-pointer"
-            aria-label="Dismiss notification"
-          >
-            ✕
-          </button>
+      {(pendingDeletions.length > 0 || toastMessage) && (
+        <div className="fixed bottom-6 right-6 z-50 flex max-h-[70vh] w-[min(24rem,calc(100vw-3rem))] flex-col gap-2 overflow-y-auto">
+          {pendingDeletions.map((deletion) => (
+            <div
+              key={deletion.task.id}
+              role="status"
+              aria-live="polite"
+              className="flex items-center justify-between gap-3 rounded-xl border border-white/20 bg-[var(--dark)] px-4 py-3 text-white shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-200"
+            >
+              <p className="min-w-0 text-xs font-medium text-gray-100">
+                “{deletion.task.title}” deleted
+              </p>
+              <button
+                type="button"
+                aria-label={`Undo deletion of ${deletion.task.title}`}
+                disabled={restoringTaskIds.has(deletion.task.id)}
+                onClick={() => void handleRestoreDeletion(deletion)}
+                className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-white underline decoration-white/60 underline-offset-2 hover:text-[var(--accent-soft)] disabled:cursor-wait disabled:opacity-60"
+              >
+                {restoringTaskIds.has(deletion.task.id) ? 'Restoring…' : 'Undo'}
+              </button>
+            </div>
+          ))}
+          {toastMessage && (
+            <div
+              role={toastMessage.tone === 'error' ? 'alert' : 'status'}
+              aria-live={toastMessage.tone === 'error' ? 'assertive' : 'polite'}
+              className={`flex items-center gap-3 rounded-xl bg-[var(--dark)] px-4 py-3 text-white shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-200 ${
+                toastMessage.tone === 'error'
+                  ? 'border border-[var(--red)]/70'
+                  : 'border border-white/20'
+              }`}
+            >
+              <div
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                  toastMessage.tone === 'error'
+                    ? 'bg-[var(--red)]/20 text-[var(--red-soft)]'
+                    : 'bg-emerald-500/20 text-emerald-400'
+                }`}
+              >
+                {toastMessage.tone === 'error' ? '!' : '✓'}
+              </div>
+              <p className="min-w-0 flex-1 text-xs font-medium text-gray-100">
+                {toastMessage.message}
+              </p>
+              <button
+                onClick={() => setToastMessage(null)}
+                className="ml-2 cursor-pointer text-xs text-gray-400 hover:text-white"
+                aria-label="Dismiss notification"
+              >
+                ✕
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
