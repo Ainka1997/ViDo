@@ -1,13 +1,100 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { SAMPLE_TASKS } from '../../data/sampleTasks';
 import { getHomeDashboardTasks } from '../../data/taskFilters';
+import { useAuth } from '../auth';
+import {
+  createUserTask,
+  deleteUserTask,
+  fetchPendingDeletions,
+  fetchUserTasks,
+  restoreUserTask,
+  TaskStoreApiError,
+  type PendingTaskDeletion,
+  updateUserTask,
+} from '../../lib/taskStore';
 import { HomeView } from './views/HomeView';
 import { ListView } from './views/ListView';
 import { TaskDetailModal } from './TaskDetailModal';
 import { TaskCreateModal } from './TaskCreateModal';
 import { WorkspaceLayout, isKnownWorkspacePath } from './WorkspaceLayout';
+
+vi.mock('../auth', () => ({
+  useAuth: vi.fn(),
+}));
+
+vi.mock('../../lib/taskStore', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../lib/taskStore')>();
+  return {
+    ...actual,
+    createUserTask: vi.fn(),
+    deleteUserTask: vi.fn(),
+    fetchPendingDeletions: vi.fn(),
+    fetchUserTasks: vi.fn(),
+    restoreUserTask: vi.fn(),
+    updateUserTask: vi.fn(),
+  };
+});
+
+vi.mock('../../lib/calendarStore', () => ({
+  createCalendarEvent: vi.fn(),
+  deleteCalendarEvent: vi.fn(),
+  subscribeCalendarEvents: vi.fn(() => () => {}),
+}));
+
+vi.mock('../../lib/settingsStore', () => ({
+  subscribePlanningTargets: vi.fn(() => () => {}),
+  updatePlanningTargets: vi.fn(),
+}));
+
+vi.mock('../../lib/categoryStore', () => ({
+  createUserCategory: vi.fn(),
+  deleteUserCategory: vi.fn(),
+  subscribeUserCategories: vi.fn(() => () => {}),
+}));
+
+const mockUseAuth = vi.mocked(useAuth);
+const workspaceTask = {
+  id: 'live-task-1',
+  title: 'Live personal task',
+  description: 'Task stored by the backend',
+  startDate: '',
+  dueDate: '2026-12-10',
+  dueTime: '15:00',
+  priority: 'medium' as const,
+  state: 'active' as const,
+  category: 'work',
+  createdAt: '2026-12-01T10:00:00.000Z',
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockUseAuth.mockReturnValue({
+    user: null,
+    loading: false,
+    authMode: 'emulator',
+    signInWithGoogle: async () => {},
+    signOut: async () => {},
+  });
+  vi.mocked(fetchUserTasks).mockResolvedValue([]);
+  vi.mocked(fetchPendingDeletions).mockResolvedValue([]);
+  vi.mocked(createUserTask).mockImplementation(async (task) => task);
+  vi.mocked(updateUserTask).mockImplementation(async (taskId, updates) => ({
+    ...workspaceTask,
+    ...updates,
+    id: taskId,
+  }));
+  vi.mocked(deleteUserTask).mockResolvedValue({
+    id: workspaceTask.id,
+    deletedAt: '2026-12-02T10:00:00.000Z',
+    undoExpiresAt: '2026-12-02T10:01:00.000Z',
+    deletionToken: 'b6f6a0a9-7d25-45c5-9380-0d8c1090e8a4',
+    alreadyPending: false,
+  });
+  vi.mocked(restoreUserTask).mockImplementation(async () => workspaceTask);
+});
 
 describe('Workspace Views and Modals', () => {
   describe('HomeView Command Center and Interactive Switching', () => {
@@ -208,6 +295,316 @@ describe('Workspace Views and Modals', () => {
       fireEvent.keyDown(window, { key: 'Escape' });
       expect(handleClose).toHaveBeenCalled();
     });
+
+    it('allows backdrop and close-button dismissal when idle', () => {
+      const onClose = vi.fn();
+
+      render(
+        <TaskDetailModal
+          task={workspaceTask}
+          isOpen={true}
+          onClose={onClose}
+          isPreview={false}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Close task details' }));
+      fireEvent.click(screen.getByRole('dialog'));
+
+      expect(onClose).toHaveBeenCalledTimes(2);
+    });
+
+    const startPendingSave = async (onClose: () => void) => {
+      let rejectSave!: (error: Error) => void;
+      const onUpdateTask = vi.fn(
+        () =>
+          new Promise<never>((_resolve, reject) => {
+            rejectSave = (error) => reject(error);
+          })
+      );
+
+      render(
+        <TaskDetailModal
+          task={workspaceTask}
+          isOpen={true}
+          onClose={onClose}
+          onUpdateTask={onUpdateTask}
+          isPreview={false}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
+      fireEvent.change(screen.getByLabelText(/task title/i), {
+        target: { value: 'Updated title' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+      await screen.findByText('Saving…');
+
+      return rejectSave;
+    };
+
+    it('prevents Escape from dismissing during save and keeps the failure visible', async () => {
+      const onClose = vi.fn();
+      const rejectSave = await startPendingSave(onClose);
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(onClose).not.toHaveBeenCalled();
+
+      await act(async () => {
+        rejectSave(new Error('Save failed'));
+      });
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Save failed');
+      expect(screen.getByLabelText(/task title/i)).toHaveValue('Updated title');
+    });
+
+    it('prevents backdrop dismissal during save and keeps the failure visible', async () => {
+      const onClose = vi.fn();
+      const rejectSave = await startPendingSave(onClose);
+
+      fireEvent.click(screen.getByRole('dialog'));
+      expect(onClose).not.toHaveBeenCalled();
+
+      await act(async () => {
+        rejectSave(new Error('Save failed'));
+      });
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Save failed');
+    });
+
+    it('disables the close button during save and keeps the failure visible', async () => {
+      const onClose = vi.fn();
+      const rejectSave = await startPendingSave(onClose);
+      const closeButton = screen.getByRole('button', {
+        name: 'Close task details',
+      });
+
+      expect(closeButton).toBeDisabled();
+      fireEvent.click(closeButton);
+      expect(onClose).not.toHaveBeenCalled();
+
+      await act(async () => {
+        rejectSave(new Error('Save failed'));
+      });
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Save failed');
+    });
+
+    it('edits an overdue task without requiring its unchanged dates to be future dates', async () => {
+      const task = SAMPLE_TASKS[0];
+      const onUpdateTask = vi.fn().mockResolvedValue({
+        ...task,
+        title: 'Updated overdue task',
+      });
+
+      render(
+        <TaskDetailModal
+          task={task}
+          isOpen={true}
+          onClose={vi.fn()}
+          onUpdateTask={onUpdateTask}
+          isPreview={false}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
+      fireEvent.change(screen.getByLabelText(/task title/i), {
+        target: { value: 'Updated overdue task' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+      await waitFor(() => {
+        expect(onUpdateTask).toHaveBeenCalledWith(
+          task.id,
+          expect.objectContaining({ title: 'Updated overdue task' })
+        );
+      });
+    });
+
+    it('saves edited task details through the supplied personal-task handler', async () => {
+      const onUpdateTask = vi.fn().mockResolvedValue({
+        ...workspaceTask,
+        title: 'Updated personal task',
+        description: 'Updated description',
+        dueDate: '2026-12-11',
+        dueTime: '16:30',
+        priority: 'high',
+        category: 'personal',
+      });
+
+      render(
+        <TaskDetailModal
+          task={workspaceTask}
+          isOpen={true}
+          onClose={vi.fn()}
+          onUpdateTask={onUpdateTask}
+          isPreview={false}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
+      fireEvent.change(screen.getByLabelText(/task title/i), {
+        target: { value: 'Updated personal task' },
+      });
+      fireEvent.change(screen.getByLabelText('Description'), {
+        target: { value: 'Updated description' },
+      });
+      fireEvent.change(screen.getByLabelText('Due date'), {
+        target: { value: '2026-12-11' },
+      });
+      fireEvent.change(screen.getByLabelText('Due time'), {
+        target: { value: '16:30' },
+      });
+      fireEvent.change(screen.getByLabelText('Priority'), {
+        target: { value: 'high' },
+      });
+      fireEvent.change(screen.getByLabelText('Category'), {
+        target: { value: 'personal' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+      await waitFor(() => {
+        expect(onUpdateTask).toHaveBeenCalledWith(workspaceTask.id, {
+          title: 'Updated personal task',
+          description: 'Updated description',
+          startDate: '',
+          dueDate: '2026-12-11',
+          dueTime: '16:30',
+          priority: 'high',
+          category: 'personal',
+        });
+      });
+    });
+
+    it('shows edit API failures and keeps the edit form available for retry', async () => {
+      const onUpdateTask = vi.fn().mockRejectedValue(new Error('Save failed'));
+
+      render(
+        <TaskDetailModal
+          task={workspaceTask}
+          isOpen={true}
+          onClose={vi.fn()}
+          onUpdateTask={onUpdateTask}
+          isPreview={false}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
+      fireEvent.change(screen.getByLabelText(/task title/i), {
+        target: { value: 'Updated title' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Save failed');
+      expect(screen.getByLabelText(/task title/i)).toHaveValue('Updated title');
+      expect(screen.getByRole('button', { name: /save changes/i })).toBeEnabled();
+    });
+
+    it('requires explicit confirmation before deleting a personal task', async () => {
+      const task = SAMPLE_TASKS[0];
+      const onDeleteTask = vi.fn().mockResolvedValue(undefined);
+
+      render(
+        <TaskDetailModal
+          task={task}
+          isOpen={true}
+          onClose={vi.fn()}
+          onDeleteTask={onDeleteTask}
+          isPreview={false}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
+      expect(screen.getByText('Delete this task?')).toBeInTheDocument();
+      expect(onDeleteTask).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: /^delete task$/i }));
+      await waitFor(() => expect(onDeleteTask).toHaveBeenCalledWith(task));
+    });
+
+    it('shows delete API failures without closing the task detail modal', async () => {
+      const onDeleteTask = vi.fn().mockRejectedValue(new Error('Delete failed'));
+
+      render(
+        <TaskDetailModal
+          task={workspaceTask}
+          isOpen={true}
+          onClose={vi.fn()}
+          onDeleteTask={onDeleteTask}
+          isPreview={false}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^delete task$/i }));
+
+      expect(await screen.findByText('Delete failed')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: workspaceTask.title })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^delete task$/i })).toBeEnabled();
+    });
+
+    it('prevents dismissal during delete and keeps the failure visible', async () => {
+      let rejectDelete!: (error: Error) => void;
+      const onClose = vi.fn();
+      const onToggleTask = vi.fn();
+      const onUpdateTask = vi.fn().mockResolvedValue(workspaceTask);
+      const onDeleteTask = vi.fn(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectDelete = (error) => reject(error);
+          })
+      );
+
+      render(
+        <TaskDetailModal
+          task={workspaceTask}
+          isOpen={true}
+          onClose={onClose}
+          onToggleTask={onToggleTask}
+          onUpdateTask={onUpdateTask}
+          onDeleteTask={onDeleteTask}
+          isPreview={false}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^delete task$/i }));
+      await screen.findByText('Deleting…');
+
+      const editButton = screen.getByRole('button', { name: /^edit$/i });
+      const completionButton = screen.getByRole('button', {
+        name: 'Mark as Complete',
+      });
+      expect(editButton).toBeDisabled();
+      expect(completionButton).toBeDisabled();
+      fireEvent.click(editButton);
+      fireEvent.click(completionButton);
+      expect(onUpdateTask).not.toHaveBeenCalled();
+      expect(onToggleTask).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+      fireEvent.click(screen.getByRole('dialog'));
+      const closeButton = screen.getByRole('button', {
+        name: 'Close task details',
+      });
+      const footerCloseButton = screen.getByRole('button', { name: 'Close' });
+      expect(closeButton).toBeDisabled();
+      expect(footerCloseButton).toBeDisabled();
+      fireEvent.click(closeButton);
+      fireEvent.click(footerCloseButton);
+      expect(onClose).not.toHaveBeenCalled();
+
+      await act(async () => {
+        rejectDelete(new Error('Delete failed'));
+      });
+
+      expect(await screen.findByText('Delete failed')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: workspaceTask.title })).toBeInTheDocument();
+      expect(editButton).toBeEnabled();
+      expect(completionButton).toBeEnabled();
+      fireEvent.click(completionButton);
+      expect(onToggleTask).toHaveBeenCalledWith(workspaceTask);
+    });
   });
 
   describe('TaskCreateModal', () => {
@@ -397,6 +794,284 @@ describe('Workspace Views and Modals', () => {
     });
 
   describe('WorkspaceLayout Integration', () => {
+    it('does not let a late hydration response erase a newly deleted task undo', async () => {
+      const liveUser = {
+        uid: 'live-user-1',
+        displayName: 'Live User',
+        email: 'live@example.com',
+      };
+      let resolveHydration!: (deletions: PendingTaskDeletion[]) => void;
+      mockUseAuth.mockReturnValue({
+        user: liveUser,
+        loading: false,
+        authMode: 'emulator',
+        signInWithGoogle: async () => {},
+        signOut: async () => {},
+      });
+      vi.mocked(fetchUserTasks).mockResolvedValue([workspaceTask]);
+      vi.mocked(fetchPendingDeletions).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveHydration = resolve;
+          })
+      );
+
+      render(
+        <MemoryRouter initialEntries={['/workspace/tasks']}>
+          <Routes>
+            <Route path="/workspace/*" element={<WorkspaceLayout />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Task: Live personal task' })
+      );
+      fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^delete task$/i }));
+
+      const undoButton = await screen.findByRole('button', {
+        name: 'Undo deletion of Live personal task',
+      });
+      await act(async () => {
+        resolveHydration([]);
+      });
+
+      expect(undoButton).toBeInTheDocument();
+      expect(screen.getByRole('button', {
+        name: 'Undo deletion of Live personal task',
+      })).toBeInTheDocument();
+    });
+
+    it('keeps multiple pending undo notifications when restoring one task', async () => {
+      const liveUser = {
+        uid: 'live-user-1',
+        displayName: 'Live User',
+        email: 'live@example.com',
+      };
+      const secondTask = {
+        ...workspaceTask,
+        id: 'live-task-2',
+        title: 'Second pending task',
+      };
+      const pendingDeletions: PendingTaskDeletion[] = [
+        {
+          task: workspaceTask,
+          deletedAt: new Date().toISOString(),
+          undoExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+          deletionToken: 'b6f6a0a9-7d25-45c5-9380-0d8c1090e8a4',
+        },
+        {
+          task: secondTask,
+          deletedAt: new Date(Date.now() - 1_000).toISOString(),
+          undoExpiresAt: new Date(Date.now() + 59_000).toISOString(),
+          deletionToken: 'd40ea3dc-86e7-4a2d-b1ab-97e164d01977',
+        },
+      ];
+      mockUseAuth.mockReturnValue({
+        user: liveUser,
+        loading: false,
+        authMode: 'emulator',
+        signInWithGoogle: async () => {},
+        signOut: async () => {},
+      });
+      vi.mocked(fetchUserTasks).mockResolvedValue([]);
+      vi.mocked(fetchPendingDeletions).mockResolvedValue(pendingDeletions);
+      vi.mocked(restoreUserTask).mockResolvedValue(workspaceTask);
+
+      render(
+        <MemoryRouter initialEntries={['/workspace/tasks']}>
+          <Routes>
+            <Route path="/workspace/*" element={<WorkspaceLayout />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'Undo deletion of Live personal task',
+        })
+      );
+
+      await waitFor(() => {
+        expect(restoreUserTask).toHaveBeenCalledWith(
+          workspaceTask.id,
+          pendingDeletions[0].deletionToken,
+          liveUser.uid
+        );
+        expect(
+          screen.queryByRole('button', {
+            name: 'Undo deletion of Live personal task',
+          })
+        ).not.toBeInTheDocument();
+        expect(
+          screen.getByRole('button', {
+            name: 'Undo deletion of Second pending task',
+          })
+        ).toBeInTheDocument();
+        expect(
+          screen.getByRole('button', { name: 'Task: Live personal task' })
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('rehydrates undo after refresh and removes an expired undo action', async () => {
+      const liveUser = {
+        uid: 'live-user-1',
+        displayName: 'Live User',
+        email: 'live@example.com',
+      };
+      const pendingDeletion = {
+        task: workspaceTask,
+        deletedAt: new Date().toISOString(),
+        undoExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+        deletionToken: 'b6f6a0a9-7d25-45c5-9380-0d8c1090e8a4',
+      };
+      mockUseAuth.mockReturnValue({
+        user: liveUser,
+        loading: false,
+        authMode: 'emulator',
+        signInWithGoogle: async () => {},
+        signOut: async () => {},
+      });
+      vi.mocked(fetchUserTasks).mockResolvedValue([]);
+      vi.mocked(fetchPendingDeletions).mockResolvedValue([pendingDeletion]);
+      vi.mocked(restoreUserTask).mockRejectedValue(
+        new TaskStoreApiError('The undo window has expired', 410, 'UNDO_EXPIRED')
+      );
+
+      render(
+        <MemoryRouter initialEntries={['/workspace/tasks']}>
+          <Routes>
+            <Route path="/workspace/*" element={<WorkspaceLayout />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      const undoButton = await screen.findByRole('button', {
+        name: 'Undo deletion of Live personal task',
+      });
+      fireEvent.click(undoButton);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'The undo window has expired.'
+      );
+      expect(
+        screen.queryByRole('button', {
+          name: 'Undo deletion of Live personal task',
+        })
+      ).not.toBeInTheDocument();
+      expect(fetchPendingDeletions).toHaveBeenCalledWith(liveUser.uid);
+      expect(restoreUserTask).toHaveBeenCalledWith(
+        workspaceTask.id,
+        pendingDeletion.deletionToken,
+        liveUser.uid
+      );
+    });
+
+    it('edits, deletes, and restores a live personal task using backend results', async () => {
+      const liveUser = {
+        uid: 'live-user-1',
+        displayName: 'Live User',
+        email: 'live@example.com',
+      };
+      const updatedTask = {
+        ...workspaceTask,
+        title: 'Updated personal task',
+        description: '',
+      };
+      const deletedAt = new Date().toISOString();
+      const undoExpiresAt = new Date(Date.now() + 60_000).toISOString();
+      const deletionToken = 'b6f6a0a9-7d25-45c5-9380-0d8c1090e8a4';
+      mockUseAuth.mockReturnValue({
+        user: liveUser,
+        loading: false,
+        authMode: 'emulator',
+        signInWithGoogle: async () => {},
+        signOut: async () => {},
+      });
+      vi.mocked(fetchUserTasks).mockResolvedValue([workspaceTask]);
+      vi.mocked(updateUserTask).mockResolvedValue(updatedTask);
+      vi.mocked(deleteUserTask).mockResolvedValue({
+        id: workspaceTask.id,
+        deletedAt,
+        undoExpiresAt,
+        deletionToken,
+        alreadyPending: false,
+      });
+      vi.mocked(restoreUserTask).mockResolvedValue(updatedTask);
+
+      render(
+        <MemoryRouter initialEntries={['/workspace/tasks']}>
+          <Routes>
+            <Route path="/workspace/*" element={<WorkspaceLayout />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      const taskRow = await screen.findByRole('button', {
+        name: 'Task: Live personal task',
+      });
+      fireEvent.click(taskRow);
+      fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
+      fireEvent.change(screen.getByLabelText(/task title/i), {
+        target: { value: 'Updated personal task' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+      await waitFor(() => {
+        expect(updateUserTask).toHaveBeenCalledWith(
+          workspaceTask.id,
+          expect.objectContaining({ title: 'Updated personal task' }),
+          liveUser.uid
+        );
+        expect(
+          screen.getByRole('heading', { name: 'Updated personal task' })
+        ).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^delete task$/i }));
+
+      await waitFor(() => {
+        expect(deleteUserTask).toHaveBeenCalledWith(
+          workspaceTask.id,
+          liveUser.uid
+        );
+        expect(
+          screen.getByRole('button', {
+            name: 'Undo deletion of Updated personal task',
+          })
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByRole('button', {
+            name: 'Task: Updated personal task',
+          })
+        ).not.toBeInTheDocument();
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Undo deletion of Updated personal task',
+        })
+      );
+
+      await waitFor(() => {
+        expect(restoreUserTask).toHaveBeenCalledWith(
+          workspaceTask.id,
+          deletionToken,
+          liveUser.uid
+        );
+        expect(
+          screen.getByRole('button', {
+            name: 'Task: Updated personal task',
+          })
+        ).toBeInTheDocument();
+      });
+      expect(fetchPendingDeletions).toHaveBeenCalledWith(liveUser.uid);
+    });
+
     it('renders workspace shell and navigates to subviews', () => {
       render(
         <MemoryRouter initialEntries={['/preview/today']}>

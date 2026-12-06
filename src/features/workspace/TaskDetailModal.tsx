@@ -1,14 +1,25 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SampleTask } from '../../data/sampleTasks';
-import { Badge, Button } from '../../components/ui';
+import { Badge, Button, Input } from '../../components/ui';
+import { DEFAULT_CATEGORIES, type UserCategory } from '../../data/categories';
 import { X, Clock, Calendar, CheckCircle2, AlertCircle, History, Tag } from 'lucide-react';
-import { getTodayDateString, getCurrentTimeString } from '../../utils/dateUtils';
+import {
+  getTodayDateString,
+  getCurrentTimeString,
+  validateChronologicalDeadline,
+} from '../../utils/dateUtils';
 
 export interface TaskDetailModalProps {
   task: SampleTask | null;
   isOpen: boolean;
   onClose: () => void;
   onToggleTask?: (task: SampleTask) => void;
+  onUpdateTask?: (
+    taskId: string,
+    updates: Partial<SampleTask>
+  ) => Promise<SampleTask>;
+  onDeleteTask?: (task: SampleTask) => Promise<void>;
+  categories?: UserCategory[];
   isPreview?: boolean;
 }
 
@@ -17,13 +28,37 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   isOpen,
   onClose,
   onToggleTask,
+  onUpdateTask,
+  onDeleteTask,
+  categories = DEFAULT_CATEGORIES,
   isPreview = true,
 }) => {
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const mutationInProgressRef = useRef(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [dueTime, setDueTime] = useState('');
+  const [priority, setPriority] = useState<'high' | 'medium' | 'low'>('medium');
+  const [category, setCategory] = useState('personal');
+  const isMutationInProgress = isSaving || isDeleting;
+  mutationInProgressRef.current = isMutationInProgress;
+
+  const handleDismiss = () => {
+    if (!isMutationInProgress) {
+      onClose();
+    }
+  };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
+      if (e.key === 'Escape' && isOpen && !mutationInProgressRef.current) {
         onClose();
       }
     };
@@ -34,6 +69,81 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     }
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen || !task) return;
+    setIsEditing(false);
+    setIsConfirmingDelete(false);
+    setErrorMessage(null);
+    setTitle(task.title);
+    setDescription(task.description || '');
+    setStartDate(task.startDate || '');
+    setDueDate(task.dueDate);
+    setDueTime(task.dueTime || '');
+    setPriority(task.priority || 'medium');
+    setCategory(task.category);
+  }, [isOpen, task]);
+
+  const dateFieldsChanged = Boolean(
+    task &&
+      (startDate !== (task.startDate || '') ||
+        dueDate !== task.dueDate ||
+        dueTime !== (task.dueTime || ''))
+  );
+  const dateValidation = useMemo(
+    () =>
+      dateFieldsChanged
+        ? validateChronologicalDeadline({ startDate, dueDate, dueTime })
+        : {
+            isValid: true,
+            effectiveCreatedAt: '',
+            effectiveDueDate: dueDate,
+            effectiveDueTime: dueTime,
+          },
+    [dateFieldsChanged, startDate, dueDate, dueTime]
+  );
+  const isFormValid = Boolean(title.trim()) && dateValidation.isValid;
+
+  const handleSave = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!task || !onUpdateTask || !isFormValid) return;
+
+    setIsSaving(true);
+    setErrorMessage(null);
+    try {
+      await onUpdateTask(task.id, {
+        title: title.trim(),
+        description: description.trim(),
+        startDate,
+        dueDate,
+        dueTime,
+        priority,
+        category,
+      });
+      setIsEditing(false);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Unable to save task changes.'
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!task || !onDeleteTask) return;
+    setIsDeleting(true);
+    setErrorMessage(null);
+    try {
+      await onDeleteTask(task);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Unable to delete this task.'
+      );
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   if (!isOpen || !task) return null;
 
@@ -55,7 +165,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       aria-modal="true"
       aria-labelledby="task-detail-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-md animate-in fade-in duration-150"
-      onClick={onClose}
+      onClick={handleDismiss}
     >
       <div
         className="w-full max-w-xl bg-[var(--surface-glass-modal)] backdrop-blur-xl border border-[var(--line-glass)] rounded-2xl p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto"
@@ -64,8 +174,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         {/* Close Button */}
         <button
           ref={closeBtnRef}
-          onClick={onClose}
+          onClick={handleDismiss}
           aria-label="Close task details"
+          disabled={isMutationInProgress}
           className="absolute top-5 right-5 text-[var(--muted)] hover:text-[var(--ink)] p-1 rounded-lg hover:bg-[var(--canvas)] transition-colors"
         >
           <X className="w-5 h-5" />
@@ -112,16 +223,146 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           )}
         </div>
 
-        {/* Task Title */}
-        <h2 id="task-detail-title" className="text-xl font-bold text-[var(--ink)] leading-snug pr-8">
-          {task.title}
-        </h2>
+        {isEditing ? (
+          <form onSubmit={handleSave} className="space-y-4">
+            <h2
+              id="task-detail-title"
+              className="text-xl font-bold text-[var(--ink)] leading-snug pr-8"
+            >
+              Edit task
+            </h2>
+            <Input
+              label="Task title"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              required
+              autoFocus
+            />
+            <div>
+              <label
+                htmlFor="task-description"
+                className="block text-xs font-semibold text-[var(--muted)] mb-1.5"
+              >
+                Description
+              </label>
+              <textarea
+                id="task-description"
+                rows={3}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                className="w-full px-3.5 py-2 text-sm bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--accent)] resize-none"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input
+                label="Start date"
+                type="date"
+                value={startDate}
+                error={dateValidation.startError}
+                onChange={(event) => setStartDate(event.target.value)}
+              />
+              <Input
+                label="Due date"
+                type="date"
+                value={dueDate}
+                error={dateValidation.dateError}
+                onChange={(event) => setDueDate(event.target.value)}
+              />
+              <Input
+                label="Due time"
+                type="time"
+                value={dueTime}
+                error={dateValidation.timeError}
+                onChange={(event) => setDueTime(event.target.value)}
+              />
+              <div>
+                <label
+                  htmlFor="task-priority"
+                  className="block text-xs font-semibold text-[var(--muted)] mb-1.5"
+                >
+                  Priority
+                </label>
+                <select
+                  id="task-priority"
+                  value={priority}
+                  onChange={(event) =>
+                    setPriority(event.target.value as 'high' | 'medium' | 'low')
+                  }
+                  className="w-full px-3.5 py-2 text-sm bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="task-category"
+                  className="block text-xs font-semibold text-[var(--muted)] mb-1.5"
+                >
+                  Category
+                </label>
+                <select
+                  id="task-category"
+                  value={category}
+                  onChange={(event) => setCategory(event.target.value)}
+                  className="w-full px-3.5 py-2 text-sm bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                >
+                  {!categories.some((item) => item.id === category) && (
+                    <option value={category}>{category}</option>
+                  )}
+                  {categories.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            {!title.trim() && (
+              <p role="alert" className="text-xs text-[var(--red)]">
+                A task title is required.
+              </p>
+            )}
+            {dateValidation.generalError && (
+              <p role="alert" className="text-xs text-[var(--red)]">
+                {dateValidation.generalError}
+              </p>
+            )}
+            {errorMessage && (
+              <p role="alert" className="text-sm text-[var(--red)]">
+                {errorMessage}
+              </p>
+            )}
+            <div className="pt-4 border-t border-[var(--line)] flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setIsEditing(false);
+                  setErrorMessage(null);
+                }}
+                disabled={isSaving}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!isFormValid || isSaving}>
+                {isSaving ? 'Saving…' : 'Save Changes'}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <h2 id="task-detail-title" className="text-xl font-bold text-[var(--ink)] leading-snug pr-8">
+              {task.title}
+            </h2>
 
-        {/* Description */}
-        {task.description && (
-          <p className="mt-3 text-sm text-[var(--muted)] leading-relaxed bg-[var(--canvas)] p-3.5 rounded-xl border border-[var(--line)]">
-            {task.description}
-          </p>
+            {task.description && (
+              <p className="mt-3 text-sm text-[var(--muted)] leading-relaxed bg-[var(--canvas)] p-3.5 rounded-xl border border-[var(--line)]">
+                {task.description}
+              </p>
+            )}
+          </>
         )}
 
         {/* Metadata Details Grid */}
@@ -208,22 +449,94 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           )}
         </div>
 
-        {/* Footer Actions */}
-        <div className="mt-6 pt-5 border-t border-[var(--line)] flex items-center justify-between gap-3">
-          {onToggleTask && task && (
-            <Button
-              variant={isCompleted ? 'secondary' : 'primary'}
-              size="md"
-              onClick={() => onToggleTask(task)}
-              className="px-5 py-2.5 text-sm font-semibold"
-            >
-              {isCompleted ? 'Reopen Task' : 'Mark as Complete'}
-            </Button>
-          )}
-          <Button variant="secondary" size="md" onClick={onClose} className="px-5 py-2.5 text-sm font-semibold">
-            Close
-          </Button>
-        </div>
+        {!isEditing && (
+          <>
+            {errorMessage && (
+              <p role="alert" className="mt-4 text-sm text-[var(--red)]">
+                {errorMessage}
+              </p>
+            )}
+            {isConfirmingDelete && (
+              <div
+                role="alert"
+                className="mt-5 rounded-xl border border-[var(--red)]/30 bg-[var(--red-soft)] p-4 text-sm text-[var(--red)]"
+              >
+                <p className="font-semibold">Delete this task?</p>
+                <p className="mt-1">
+                  The task can be restored for 60 seconds after deletion.
+                </p>
+                <div className="mt-3 flex justify-end gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setIsConfirmingDelete(false)}
+                    disabled={isDeleting}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => void handleDelete()}
+                    disabled={isDeleting}
+                  >
+                    {isDeleting ? 'Deleting…' : 'Delete task'}
+                  </Button>
+                </div>
+              </div>
+            )}
+            <div className="mt-6 pt-5 border-t border-[var(--line)] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                {onToggleTask && (
+                  <Button
+                    variant={isCompleted ? 'secondary' : 'primary'}
+                    size="md"
+                    onClick={() => onToggleTask(task)}
+                    disabled={isDeleting}
+                    className="px-5 py-2.5 text-sm font-semibold"
+                  >
+                    {isCompleted ? 'Reopen Task' : 'Mark as Complete'}
+                  </Button>
+                )}
+                {onUpdateTask && (
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onClick={() => {
+                      setErrorMessage(null);
+                      setIsConfirmingDelete(false);
+                      setIsEditing(true);
+                    }}
+                    disabled={isDeleting}
+                  >
+                    Edit
+                  </Button>
+                )}
+                {onDeleteTask && !isConfirmingDelete && (
+                  <Button
+                    variant="danger"
+                    size="md"
+                    onClick={() => {
+                      setErrorMessage(null);
+                      setIsConfirmingDelete(true);
+                    }}
+                  >
+                    Delete
+                  </Button>
+                )}
+              </div>
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={handleDismiss}
+                disabled={isMutationInProgress}
+                className="px-5 py-2.5 text-sm font-semibold"
+              >
+                Close
+              </Button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
