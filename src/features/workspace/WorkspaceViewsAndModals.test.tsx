@@ -1246,6 +1246,114 @@ describe('Workspace Views and Modals', () => {
       expect(screen.queryByText('DEMO PREVIEW')).not.toBeInTheDocument();
     });
 
+    const renderTasksPage = (base: 'preview' | 'workspace') =>
+      render(
+        <MemoryRouter initialEntries={[`/${base}/tasks`]}>
+          <Routes>
+            <Route path={`/${base}/*`} element={<WorkspaceLayout />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+    const chooseCsvFile = (csv: string) =>
+      fireEvent.change(screen.getByLabelText(/choose csv file to import/i), {
+        target: { files: [new File([csv], 'tasks.csv', { type: 'text/csv' })] },
+      });
+
+    it('imports tasks from a CSV file in the preview and reports skipped rows', async () => {
+      renderTasksPage('preview');
+
+      chooseCsvFile(
+        [
+          'title,dueDate,category,priority',
+          'Imported From Spreadsheet,2026-11-17,Work,high',
+          ',2026-11-17,work,',
+        ].join('\n')
+      );
+
+      expect(await screen.findByText('Imported From Spreadsheet')).toBeInTheDocument();
+      expect(
+        screen.getByText(/imported 1 new task\. skipped 1 invalid row \(row 3: title is required\.\)/i)
+      ).toBeInTheDocument();
+      expect(createUserTask).not.toHaveBeenCalled();
+    });
+
+    it('saves imported tasks through the task API for signed-in users', async () => {
+      mockUseAuth.mockReturnValue({
+        user: { uid: 'live-user-1', displayName: 'Live User', email: 'live@example.com' },
+        loading: false,
+        authMode: 'emulator',
+        signInWithGoogle: async () => {},
+        signOut: async () => {},
+      } as unknown as ReturnType<typeof useAuth>);
+      vi.mocked(fetchUserTasks).mockResolvedValue([workspaceTask]);
+
+      renderTasksPage('workspace');
+      expect(
+        await screen.findByRole('button', { name: 'Task: Live personal task' })
+      ).toBeInTheDocument();
+
+      chooseCsvFile(
+        [
+          'id,title,dueDate,dueTime,priority,category',
+          'live-task-1,Renamed live task,2026-12-11,15:00,high,work',
+          'other-account-id,Brand new imported task,2026-12-12,,low,home',
+        ].join('\n')
+      );
+
+      expect(await screen.findByText(/imported 1 new task, updated 1\./i)).toBeInTheDocument();
+
+      expect(updateUserTask).toHaveBeenCalledTimes(1);
+      expect(updateUserTask).toHaveBeenCalledWith(
+        'live-task-1',
+        expect.objectContaining({
+          title: 'Renamed live task',
+          dueDate: '2026-12-11',
+          priority: 'high',
+          category: 'work',
+        }),
+        'live-user-1'
+      );
+
+      expect(createUserTask).toHaveBeenCalledTimes(1);
+      const [created, uid] = vi.mocked(createUserTask).mock.calls[0];
+      expect(uid).toBe('live-user-1');
+      expect(created.title).toBe('Brand new imported task');
+      expect(created.id).not.toBe('other-account-id');
+    });
+
+    it('exports all tasks as a downloadable CSV file', () => {
+      const createObjectURL = vi.fn((_blob: Blob) => 'blob:vido-test');
+      const revokeObjectURL = vi.fn();
+      const originalCreate = URL.createObjectURL;
+      const originalRevoke = URL.revokeObjectURL;
+      URL.createObjectURL = createObjectURL;
+      URL.revokeObjectURL = revokeObjectURL;
+      const clickSpy = vi
+        .spyOn(HTMLAnchorElement.prototype, 'click')
+        .mockImplementation(function (this: HTMLAnchorElement) {
+          expect(this.download).toMatch(/^vido-tasks-\d{4}-\d{2}-\d{2}\.csv$/);
+          expect(this.href).toBe('blob:vido-test');
+        });
+
+      try {
+        renderTasksPage('preview');
+        fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+
+        expect(createObjectURL).toHaveBeenCalledTimes(1);
+        expect(createObjectURL.mock.calls[0][0].type).toBe('text/csv;charset=utf-8');
+        expect(clickSpy).toHaveBeenCalledTimes(1);
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:vido-test');
+        expect(
+          screen.getByText(`Exported ${SAMPLE_TASKS.length} tasks to CSV.`)
+        ).toBeInTheDocument();
+      } finally {
+        clickSpy.mockRestore();
+        URL.createObjectURL = originalCreate;
+        URL.revokeObjectURL = originalRevoke;
+      }
+    });
+
     it('isKnownWorkspacePath helper correctly classifies valid and invalid paths regardless of sub-endpoints', () => {
       // Valid known paths
       expect(isKnownWorkspacePath('/workspace', '/workspace')).toBe(true);

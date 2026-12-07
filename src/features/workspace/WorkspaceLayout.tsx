@@ -16,6 +16,12 @@ import {
   type SampleTask,
 } from '../../data/sampleTasks';
 import { getFilteredTasks, buildHomeDashboard } from '../../data/taskFilters';
+import {
+  buildTaskCsvFilename,
+  mergeImportedTasks,
+  parseTasksCsv,
+  tasksToCsv,
+} from '../../data/taskCsv';
 import { getTodayDateString } from '../../utils/dateUtils';
 import { todayISO } from '../../data/calendar';
 
@@ -56,6 +62,10 @@ const PREVIEW_NOW = (() => {
   const [y, m, d] = BENCHMARK_DATE_STR.split('-').map(Number);
   return new Date(y, m - 1, d, 12, 0);
 })();
+
+const MAX_CSV_IMPORT_BYTES = 2 * 1024 * 1024;
+
+const pluralize = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 export interface WorkspaceLayoutProps {
   isPreview?: boolean;
@@ -201,6 +211,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isImportingCsv, setIsImportingCsv] = useState(false);
   const [toastMessage, setToastMessage] = useState<WorkspaceToast | null>(null);
   const [pendingDeletions, setPendingDeletions] = useState<PendingTaskDeletion[]>([]);
   const [restoringTaskIds, setRestoringTaskIds] = useState<Set<string>>(
@@ -363,6 +374,140 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
       void createUserTask(newTask, authUser.uid).catch(() => undefined);
     }
     showToast(`Task "${newTask.title}" added to your workspace.`);
+  };
+
+  const handleExportCsv = () => {
+    // Leading BOM so Excel opens UTF-8 text (accents, emoji) correctly
+    const blob = new Blob(['﻿' + tasksToCsv(tasks)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = buildTaskCsvFilename(todayStr);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${pluralize(tasks.length, 'task')} to CSV.`);
+  };
+
+  /**
+   * Saves one imported task for a signed-in user. Rows matching an existing
+   * task are sent as PATCH requests (field edits and lifecycle changes must be
+   * separate requests); all other rows are created with a fresh id so a file
+   * exported from another account never collides with its task ids.
+   */
+  const saveImportedTask = async (
+    task: SampleTask,
+    existing: SampleTask | undefined,
+    uid: string,
+    index: number
+  ): Promise<SampleTask> => {
+    if (!existing) {
+      return createUserTask({ ...task, id: `task-${Date.now()}-${index}` }, uid);
+    }
+
+    let saved = await updateUserTask(
+      task.id,
+      {
+        title: task.title,
+        description: task.description ?? '',
+        startDate: task.startDate ?? '',
+        dueDate: task.dueDate,
+        dueTime: task.dueTime ?? '',
+        priority: task.priority,
+        category: task.category,
+      },
+      uid
+    );
+
+    const lifecycleChanged =
+      task.state !== existing.state ||
+      (task.state === 'completed' && task.completedAt !== existing.completedAt) ||
+      JSON.stringify(task.checkpoints ?? []) !== JSON.stringify(existing.checkpoints ?? []);
+    if (lifecycleChanged) {
+      saved = await updateUserTask(
+        task.id,
+        {
+          state: task.state,
+          completedAt: task.state === 'completed' ? task.completedAt : undefined,
+          checkpoints: task.checkpoints ?? [],
+        },
+        uid
+      );
+    }
+    return saved;
+  };
+
+  const handleImportCsv = async (file: File) => {
+    if (file.size > MAX_CSV_IMPORT_BYTES) {
+      showToast('Import failed: CSV file is larger than 2 MB.', 'error', 5000);
+      return;
+    }
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      showToast('Import failed: the file could not be read.', 'error', 5000);
+      return;
+    }
+
+    const { tasks: imported, errors } = parseTasksCsv(text, {
+      categories: categoriesState.categories,
+    });
+    if (imported.length === 0) {
+      const reason = errors[0] ? ` Row ${errors[0].row}: ${errors[0].message}` : '';
+      showToast(`No tasks imported.${reason}`, 'error', 6000);
+      return;
+    }
+
+    let savedTasks: SampleTask[] = imported;
+    let failedSaves = 0;
+
+    if (!isPreview) {
+      if (!authUser?.uid) {
+        showToast('Sign in again before importing tasks.', 'error');
+        return;
+      }
+      const existingById = new Map(tasks.map((t) => [t.id, t]));
+      savedTasks = [];
+      setIsImportingCsv(true);
+      try {
+        // Sequential on purpose: keeps request volume predictable for large files
+        for (const [index, task] of imported.entries()) {
+          try {
+            savedTasks.push(
+              await saveImportedTask(task, existingById.get(task.id), authUser.uid, index)
+            );
+          } catch {
+            failedSaves++;
+          }
+        }
+      } finally {
+        setIsImportingCsv(false);
+      }
+    }
+
+    const result = mergeImportedTasks(tasks, savedTasks);
+    setTasks((current) => mergeImportedTasks(current, savedTasks).tasks);
+
+    let message =
+      result.added + result.updated === 0
+        ? 'No tasks imported.'
+        : `Imported ${pluralize(result.added, 'new task')}` +
+          (result.updated > 0 ? `, updated ${result.updated}` : '') +
+          '.';
+    if (failedSaves > 0) {
+      message += ` ${pluralize(failedSaves, 'task')} could not be saved.`;
+    }
+    if (errors.length > 0) {
+      message += ` Skipped ${pluralize(errors.length, 'invalid row')} (row ${errors[0].row}: ${errors[0].message})`;
+    }
+    const hasProblems = failedSaves > 0 || errors.length > 0;
+    showToast(
+      message,
+      result.added + result.updated === 0 ? 'error' : 'success',
+      hasProblems ? 7000 : 3500
+    );
   };
 
   const handleToggleTask = (taskToToggle: SampleTask) => {
@@ -662,6 +807,9 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                     onTaskClick={handleTaskClick}
                     onToggleTask={handleToggleTask}
                     onNewTaskClick={() => setIsCreateOpen(true)}
+                    onExportCsv={handleExportCsv}
+                    onImportCsv={(file) => void handleImportCsv(file)}
+                    isImportingCsv={isImportingCsv}
                   />
                 }
               />
