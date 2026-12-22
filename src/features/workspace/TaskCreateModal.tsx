@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Button, Input, DatePicker, TimePicker } from '../../components/ui';
+import { Button, Input, DatePicker, TimePicker, Select, useFocusTrap } from '../../components/ui';
 import { SampleTask } from '../../data/sampleTasks';
 import { DEFAULT_CATEGORIES, type UserCategory } from '../../data/categories';
 import { X, Tag, CheckCircle2, AlertCircle, Plus } from 'lucide-react';
@@ -15,13 +15,22 @@ export interface TaskCreateModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCreateTask?: (task: SampleTask) => void;
-  /** Clock used for "today" and validation. Defaults to the real current time. */
   now?: Date;
   categories?: UserCategory[];
   onAddCategory?: (category: { name: string; color?: string }) => Promise<UserCategory> | UserCategory;
   initialStartDate?: string;
   initialDueDate?: string;
   initialDueTime?: string;
+}
+
+function addDaysToIso(baseDateStr: string, offsetDays: number): string {
+  const [y, m, d] = baseDateStr.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  date.setDate(date.getDate() + offsetDays);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
@@ -31,6 +40,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
   now: nowProp,
   categories = DEFAULT_CATEGORIES,
   onAddCategory,
+  initialStartDate,
   initialDueDate,
   initialDueTime,
 }) => {
@@ -41,6 +51,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [startDate, setStartDate] = useState(() => initialStartDate || '');
   const [dueDate, setDueDate] = useState(() => initialDueDate || todayStr);
   const [dueTime, setDueTime] = useState(() => initialDueTime ?? getDefaultDueTime());
   const [priority, setPriority] = useState<'high' | 'medium' | 'low' | ''>('medium');
@@ -50,37 +61,37 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
   const [submittedNotice, setSubmittedNotice] = useState(false);
 
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useFocusTrap<HTMLDivElement>({
+    isOpen,
+    onEscape: onClose,
+    initialFocusRef: titleInputRef,
+  });
 
   const validation = useMemo(() => {
     return validateChronologicalDeadline({
+      startDate: startDate || undefined,
       dueDate,
       dueTime,
       now,
     });
-  }, [dueDate, dueTime, now]);
+  }, [startDate, dueDate, dueTime, now]);
 
   const isFormValid = Boolean(title.trim()) && validation.isValid;
   const isSelectedDateToday = dueDate === todayStr;
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
     if (isOpen) {
-      window.addEventListener('keydown', handleKeyDown);
       setSubmittedNotice(false);
-
       if (!dueDate) {
         setDueDate(todayStr);
       }
-      setTimeout(() => titleInputRef.current?.focus(), 50);
     }
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, todayStr]);
+  }, [isOpen, todayStr, dueDate]);
 
   if (!isOpen) return null;
+
+  const tomorrowStr = addDaysToIso(todayStr, 1);
+  const nextWeekStr = addDaysToIso(todayStr, 7);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,6 +101,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
       id: `task-${Date.now()}`,
       title: title.trim(),
       description: description.trim() || undefined,
+      startDate: startDate || undefined,
       dueDate: validation.effectiveDueDate,
       dueTime: validation.effectiveDueTime,
       priority: (priority as 'high' | 'medium' | 'low') || undefined,
@@ -110,6 +122,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
 
     setTitle('');
     setDescription('');
+    setStartDate('');
     setDueDate(todayStr);
     setDueTime(getDefaultDueTime());
     setPriority('medium');
@@ -123,46 +136,47 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-task-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/35 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-6 shadow-2xl relative"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="w-full max-w-lg bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-6 shadow-xl relative max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <button
+          type="button"
           onClick={onClose}
           aria-label="Close create task modal"
-          className="absolute top-5 right-5 text-[var(--muted)] hover:text-[var(--ink)] p-1 rounded-lg hover:bg-[var(--canvas)] transition-colors"
+          className="absolute top-5 right-5 text-[var(--faint)] hover:text-[var(--ink)] p-1.5 rounded-lg hover:bg-[var(--rail)] transition-colors cursor-pointer"
         >
-          <X className="w-5 h-5" />
+          <X className="w-4 h-4" />
         </button>
 
-        <h2 id="create-task-title" className="text-2xl font-bold tracking-tight text-[var(--ink)]">
+        <h2 id="create-task-title" className="text-xl font-bold tracking-tight text-[var(--ink)]">
           Create New Task
         </h2>
-        <p className="text-sm text-[var(--muted)] mt-1.5 mb-6">
-          Define exact deadlines and chronological ownership for your next responsibility.
+        <p className="text-sm text-[var(--muted)] mt-1 mb-5">
+          Add a clear title, deadline, and priority for your next responsibility.
         </p>
 
         {submittedNotice && (
-          <div className="mb-5 p-4 rounded-xl bg-[var(--green-soft)] border border-[var(--green)]/30 text-sm text-[var(--green)] flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 shrink-0" />
-            <p className="text-sm font-semibold leading-relaxed">
-              Task successfully saved to your workspace.
-            </p>
+          <div className="mb-4 p-3 rounded-xl bg-[var(--green-soft)] border border-[var(--green)]/30 text-sm text-[var(--green)] flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <p className="font-semibold">Task successfully saved to your workspace.</p>
           </div>
         )}
 
         {validation.generalError && (
           <div
             role="alert"
-            className="mb-5 p-4 rounded-xl bg-[var(--red-soft)] border border-[var(--red)]/30 text-sm text-[var(--red)] flex items-start gap-2.5 animate-in fade-in duration-150"
+            className="mb-4 p-3 rounded-xl bg-[var(--red-soft)] border border-[var(--red)]/30 text-sm text-[var(--red)] flex items-start gap-2"
           >
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold text-sm">Invalid Chronological Combination</p>
-              <p className="mt-0.5 text-xs leading-relaxed opacity-90">{validation.generalError}</p>
+              <p className="font-semibold text-xs">Invalid Chronological Combination</p>
+              <p className="mt-0.5 text-xs opacity-90">{validation.generalError}</p>
             </div>
           </div>
         )}
@@ -178,16 +192,73 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
           />
 
           <div>
-            <label className="block text-sm font-semibold text-[var(--muted)] mb-1.5">
+            <label
+              htmlFor="create-task-description"
+              className="block text-xs font-semibold text-[var(--muted)] mb-1.5"
+            >
               Description (Optional)
             </label>
             <textarea
-              rows={3}
+              id="create-task-description"
+              rows={2}
               placeholder="Add key context, requirements, or links..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm bg-[var(--surface)] text-[var(--ink)] placeholder-[var(--faint)] border border-[var(--line)] rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 resize-none"
+              className="w-full px-3 py-2 text-sm bg-[var(--surface)] text-[var(--ink)] placeholder-[var(--faint)] border border-[var(--line)] rounded-lg transition-colors hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] resize-none"
             />
+          </div>
+
+          {/* Quick Deadline Presets */}
+          <div className="space-y-1.5">
+            <span className="text-xs font-semibold text-[var(--muted)] block">
+              Quick presets
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setDueDate(todayStr)}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
+                  dueDate === todayStr
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/35 font-semibold'
+                    : 'bg-[var(--canvas)] text-[var(--muted)] border-[var(--line)] hover:text-[var(--ink)]'
+                }`}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => setDueDate(tomorrowStr)}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
+                  dueDate === tomorrowStr
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/35 font-semibold'
+                    : 'bg-[var(--canvas)] text-[var(--muted)] border-[var(--line)] hover:text-[var(--ink)]'
+                }`}
+              >
+                Tomorrow
+              </button>
+              <button
+                type="button"
+                onClick={() => setDueDate(nextWeekStr)}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
+                  dueDate === nextWeekStr
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/35 font-semibold'
+                    : 'bg-[var(--canvas)] text-[var(--muted)] border-[var(--line)] hover:text-[var(--ink)]'
+                }`}
+              >
+                Next week
+              </button>
+              <button
+                type="button"
+                onClick={() => setDueTime('23:59')}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
+                  dueTime === '23:59'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/35 font-semibold'
+                    : 'bg-[var(--canvas)] text-[var(--muted)] border-[var(--line)] hover:text-[var(--ink)]'
+                }`}
+              >
+                End of day
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -199,7 +270,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
               min={sevenDaysAgoStr}
               today={todayStr}
               error={validation.dateError}
-              helperText="Up to 7 days back, for work already started"
+              helperText="Up to 7 days back for active work"
             />
 
             <TimePicker
@@ -210,17 +281,28 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
               error={validation.timeError}
               helperText={
                 isSelectedDateToday
-                  ? `Must be after ${currentTimeStr} (defaults to 11:59 PM if omitted)`
-                  : 'Defaults to 11:59 PM if omitted'
+                  ? `After ${currentTimeStr} (defaults to 23:59)`
+                  : 'Defaults to 23:59 if omitted'
               }
             />
           </div>
 
+          <DatePicker
+            label="Start Date (Optional)"
+            value={startDate}
+            onChange={setStartDate}
+            today={todayStr}
+            error={validation.startError}
+          />
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="create-task-category" className="block text-sm font-semibold text-[var(--muted)] flex items-center gap-1.5">
-                  <Tag className="w-3.5 h-3.5 text-[var(--faint)]" /> Category
+                <label
+                  htmlFor="create-task-category"
+                  className="block text-xs font-semibold text-[var(--muted)] flex items-center gap-1"
+                >
+                  <Tag className="w-3 h-3 text-[var(--faint)]" /> Category
                 </label>
                 {onAddCategory && !isAddingCategory && (
                   <button
@@ -228,20 +310,20 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
                     onClick={() => setIsAddingCategory(true)}
                     className="text-xs font-semibold text-[var(--accent)] hover:underline inline-flex items-center gap-0.5 cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" /> New
+                    <Plus className="w-3 h-3" /> New
                   </button>
                 )}
               </div>
 
               {isAddingCategory ? (
-                <div className="flex items-center gap-1.5 animate-in fade-in duration-100">
+                <div className="flex items-center gap-1.5">
                   <input
                     type="text"
                     value={newCategoryName}
                     placeholder="e.g., Fitness"
+                    aria-label="New category name"
                     onChange={(e) => setNewCategoryName(e.target.value)}
-                    className="flex-1 px-3 py-2 text-sm bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-                    autoFocus
+                    className="flex-1 min-w-0 px-2.5 py-2 text-sm bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
                   />
                   <Button
                     type="button"
@@ -255,9 +337,10 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
                         setCategory(created.id);
                         setNewCategoryName('');
                         setIsAddingCategory(false);
-                      } catch {}
+                      } catch {
+                        // ignore
+                      }
                     }}
-                    className="px-3 py-2 text-xs font-semibold"
                   >
                     Add
                   </Button>
@@ -269,46 +352,53 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
                       setIsAddingCategory(false);
                       setNewCategoryName('');
                     }}
-                    className="px-2.5 py-2 text-xs"
                   >
                     Cancel
                   </Button>
                 </div>
               ) : (
-                <select
+                <Select
                   id="create-task-category"
                   value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-                >
-                  {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name} {cat.isCustom ? '★' : ''}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setCategory}
+                  options={categories.map((cat) => ({
+                    value: cat.id,
+                    label: cat.name,
+                    dotColor:
+                      cat.color ||
+                      (cat.id === 'work'
+                        ? 'var(--cat-work)'
+                        : cat.id === 'personal'
+                          ? 'var(--cat-personal)'
+                          : cat.id === 'learning'
+                            ? 'var(--cat-learning)'
+                            : cat.id === 'wellness'
+                              ? 'var(--cat-wellness)'
+                              : 'var(--accent)'),
+                    suffix: cat.isCustom ? '★' : undefined,
+                  }))}
+                />
               )}
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-[var(--muted)] mb-1.5">
-                Priority Level
-              </label>
-              <select
+              <Select<'high' | 'medium' | 'low' | ''>
+                id="create-task-priority"
+                label="Priority Level"
                 value={priority}
-                onChange={(e) => setPriority(e.target.value as any)}
-                className="w-full px-3.5 py-2.5 text-sm bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-              >
-                <option value="">None</option>
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-              </select>
+                onChange={setPriority}
+                options={[
+                  { value: '', label: 'None', dotColor: 'var(--faint)' },
+                  { value: 'low', label: 'Low', dotColor: 'var(--accent)' },
+                  { value: 'medium', label: 'Medium', dotColor: 'var(--amber)' },
+                  { value: 'high', label: 'High', dotColor: 'var(--red)' },
+                ]}
+              />
             </div>
           </div>
 
-          <div className="pt-5 border-t border-[var(--line)] flex items-center justify-end gap-3">
-            <Button type="button" variant="secondary" size="md" onClick={onClose} className="px-5 py-2.5 text-sm font-semibold">
+          <div className="pt-4 border-t border-[var(--line)] flex items-center justify-end gap-2.5">
+            <Button type="button" variant="secondary" size="md" onClick={onClose}>
               Cancel
             </Button>
             <Button
@@ -317,7 +407,6 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
               size="md"
               disabled={!isFormValid}
               aria-label="Create Task"
-              className="px-5 py-2.5 text-sm font-semibold"
             >
               Create Task
             </Button>

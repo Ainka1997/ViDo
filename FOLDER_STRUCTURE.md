@@ -29,7 +29,7 @@ ViDo/
 │   │   ├── style-lab/       # Theme, accent palette, and visual lab (/style-lab route)
 │   │   └── workspace/       # Dashboard shell for the live app (/workspace) and demo (/preview)
 │   │       └── views/       # Subroute view components (Home, Today, Upcoming, etc.)
-│   ├── lib/                 # Auth request headers and user API stores (tasks, calendar, categories, targets)
+│   ├── lib/                 # Auth request headers, user API stores, and optional plugin preferences (pluginPreferences.ts)
 │   ├── test/                # Global test setup and environment configuration
 │   ├── App.tsx              # Central client-side routing
 │   ├── index.css            # Global CSS variables, theme variables, and Tailwind v4 setup
@@ -89,14 +89,15 @@ Each subfolder under `src/features/` encapsulates a complete user-facing product
 #### 2. `src/features/workspace/`
 - **Routes**: `/preview/*` and `/workspace/*`
 - **Components**:
-  - `WorkspaceLayout.tsx`: Shared shell layout with persistent banner, sidebar, topbar, and subroutes.
-  - `WorkspaceTopBar.tsx`: Sticky top navigation bar with title, search, filter, and user profile.
-  - `WorkspaceSidebar.tsx`: Left navigation sidebar with view links, badges, and theme link.
+  - `WorkspaceLayout.tsx`: Shared shell layout with persistent demo banner, Momentum left sidebar, single-row topbar, completion confirmation modal, Undo toast stack, and subroutes.
+  - `WorkspaceTopBar.tsx`: Single-row `72px` topbar with breadcrumb, live search (`/` / `⌘K`), priority filter, notification bell, and primary CTA.
+  - `WorkspaceSidebar.tsx`: Collapsible `245px` white navigation sidebar with brand mark, view links (Archived link currently hidden), Teams links, note card, user-named Settings tab, and Sign Out.
   - `useCalendar.ts` / `usePlanningTargets.ts` / `useCategories.ts`: Mode-aware hooks selecting the NestJS user API stores in `src/lib/` (live) or preview `localStorage`.
-  - `TaskRow.tsx`: Horizontal, scannable task row with priority badge, progress bar, and checkpoint counts.
+  - `TaskInspectorPane.tsx`: Live task inspector with inline editing, 10s-recoverable deletion confirmation, and newest-first Checkpoint Log (open fading top stem, closed bottom dot, composer above).
+  - `TaskRow.tsx`: Horizontal, scannable task row with priority badge and checkpoint counts.
   - `TaskCard.tsx`: Detailed card representation of a task.
-  - `TaskDetailModal.tsx` & `TaskCreateModal.tsx`: Interactive modals for inspecting and creating tasks.
-  - `views/HomeView.tsx`: Dashboard command center with 4 interactive summary tiles and task feed.
+  - `TaskDetailModal.tsx` & `TaskCreateModal.tsx`: Interactive focus-trapped modals with unified `DatePicker` and `TimePicker` controls.
+  - `views/HomeView.tsx`: Momentum 2-column dashboard with greeting row, Matcha Daily Progress hero ring card, task cards with rounded-square checkboxes, dashed quick-add, right-rail weekly calendar/momentum/focus cards, and slide-over `TaskInspectorPane` drawer.
   - `views/ListView.tsx`: Category-filterable list view for specific subroutes.
   - `views/CalendarView.tsx`: Weekly/monthly unified tasks-and-events calendar with two-way actions.
   - `views/AnalyticsView.tsx`: Completion percentages, target progress, and monthly roll-up charts.
@@ -115,15 +116,16 @@ Each subfolder under `src/features/` encapsulates a complete user-facing product
   - `NotificationBell.tsx`: Top utility bar invitation alert with interactive Accept and Reject controls.
   - `InviteMemberModal.tsx`: Google email member invitation modal with duplicate prevention.
   - `CreateTeamModal.tsx`: Team workspace creation dialog with automatic Team Lead designation.
-  - `MilestoneRoadmap.tsx`: Phased roadmap component displaying project milestones, sequence, and status.
-  - `TeamTaskRow.tsx`: Shared task deliverable with lead-driven permission enforcement (assignee/lead editable, member read-only).
-  - `TeamTaskCreateModal.tsx`: Milestone-linked team task creation for Team Leads.
-  - `TeamSpaceView.tsx`: Comprehensive team dashboard with milestone roadmap, member roster, and filtered task backlog.
+  - `MilestoneRoadmap.tsx`: Single-row Team Space header (`TeamHeader` with team switcher, inline tabs, lead actions) and phased `MilestoneRoadmap` view.
+  - `TeamTaskInspectorPane.tsx`: Live team deliverable inspector with mark complete/reopen, read-only enforcement, and newest-first Checkpoint Log matching personal tasks (no percentage bars).
+  - `TeamTaskRow.tsx`: Legacy shared deliverable row retained for standalone unit tests.
+  - `TeamTaskCreateModal.tsx`: Milestone-linked team task creation for Team Leads (names-only assignee picker).
+  - `TeamSpaceView.tsx`: Team Space split workbench with inline **Team Tasks & Deliverables**, **Milestones**, and lead-only **Settings** (Danger Zone → **Delete Team**) tabs, completion confirmation, and Undo toast.
 
 #### 4. `src/features/style-lab/`
 - **Route**: `/style-lab`
 - **Components**: `StyleLab.tsx` and colocated test `StyleLab.test.tsx`.
-- **Purpose**: Live sandbox allowing users and developers to test the three core design palettes (`Cobalt Blue`, `Deep Indigo`, and `Forest Green`).
+- **Purpose**: Live sandbox allowing users and developers to test and persist the three theme-reactive palettes (`Chartreuse Sage`, `Periwinkle Lavender`, and `Apricot Meadow`) via `localStorage` (`vido_accent`).
 
 ### `src/test/` — Testing Infrastructure
 - `setup.ts`: Configures `@testing-library/jest-dom` matchers and mock polyfills for Happy DOM.

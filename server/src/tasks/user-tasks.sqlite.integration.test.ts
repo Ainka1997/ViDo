@@ -184,7 +184,7 @@ describe('UserTasksService SQLite interleavings', () => {
         userId: user.uid,
         title: 'Concurrent restore task',
         dueDate: '2026-12-10',
-        deletedAt: new Date(Date.now() - 10_000),
+        deletedAt: new Date(Date.now() - 5_000),
         deletionToken,
       },
     });
@@ -219,7 +219,7 @@ describe('UserTasksService SQLite interleavings', () => {
   it('returns the original token and expiry for repeated DELETE requests', async () => {
     const taskId = 'repeated-delete';
     const deletionToken = randomUUID();
-    const deletedAt = new Date(Date.now() - 10_000);
+    const deletedAt = new Date(Date.now() - 5_000);
     await client.userTask.create({
       data: {
         id: taskId,
@@ -238,7 +238,7 @@ describe('UserTasksService SQLite interleavings', () => {
     expect(first).toMatchObject({
       deletionToken,
       deletedAt: deletedAt.toISOString(),
-      undoExpiresAt: new Date(deletedAt.getTime() + 60_000).toISOString(),
+      undoExpiresAt: new Date(deletedAt.getTime() + 10_000).toISOString(),
       alreadyPending: true,
     });
     expect(second).toEqual(first);
@@ -257,14 +257,14 @@ describe('UserTasksService SQLite interleavings', () => {
         userId: user.uid,
         title: 'Expired repeated delete task',
         dueDate: '2026-12-10',
-        deletedAt: new Date(Date.now() - 60_000),
+        deletedAt: new Date(Date.now() - 10_000),
         deletionToken,
       },
     });
     await client.$executeRaw`
       UPDATE "UserTask"
       SET "deletedAt" = CAST(
-        (julianday('now') - 2440587.5) * 86400000.0 - 60000
+        (julianday('now') - 2440587.5) * 86400000.0 - 10000
         AS INTEGER
       )
       WHERE "id" = ${taskId}
@@ -287,7 +287,7 @@ describe('UserTasksService SQLite interleavings', () => {
         userId: user.uid,
         title: 'Delayed repeated delete task',
         dueDate: '2026-12-10',
-        deletedAt: new Date(Date.now() - 59_000),
+        deletedAt: new Date(Date.now() - 9_000),
         deletionToken,
       },
     });
@@ -317,7 +317,7 @@ describe('UserTasksService SQLite interleavings', () => {
         userId: user.uid,
         title: 'Almost expired task',
         dueDate: '2026-12-10',
-        deletedAt: new Date(Date.now() - 59_000),
+        deletedAt: new Date(Date.now() - 9_000),
         deletionToken,
       },
     });
@@ -345,14 +345,14 @@ describe('UserTasksService SQLite interleavings', () => {
         userId: user.uid,
         title: 'Expired restore task',
         dueDate: '2026-12-10',
-        deletedAt: new Date(Date.now() - 60_000),
+        deletedAt: new Date(Date.now() - 10_000),
         deletionToken,
       },
     });
     await client.$executeRaw`
       UPDATE "UserTask"
       SET "deletedAt" = CAST(
-        (julianday('now') - 2440587.5) * 86400000.0 - 60000
+        (julianday('now') - 2440587.5) * 86400000.0 - 10000
         AS INTEGER
       )
       WHERE "id" = ${taskId}
@@ -375,7 +375,7 @@ describe('UserTasksService SQLite interleavings', () => {
         userId: user.uid,
         title: 'Expired task',
         dueDate: '2026-12-10',
-        deletedAt: new Date(Date.now() - 61_000),
+        deletedAt: new Date(Date.now() - 11_000),
         deletionToken,
       },
     });
@@ -398,7 +398,7 @@ describe('UserTasksService SQLite interleavings', () => {
         userId: user.uid,
         title: 'Delayed restore task',
         dueDate: '2026-12-10',
-        deletedAt: new Date(Date.now() - 59_000),
+        deletedAt: new Date(Date.now() - 9_000),
         deletionToken,
       },
     });
@@ -429,7 +429,7 @@ describe('UserTasksService SQLite interleavings', () => {
         userId: user.uid,
         title: 'Race task',
         dueDate: '2026-12-10',
-        deletedAt: new Date(Date.now() - 10_000),
+        deletedAt: new Date(Date.now() - 5_000),
         deletionToken,
       },
     });
@@ -460,7 +460,7 @@ describe('UserTasksService SQLite interleavings', () => {
     const taskId = 'cleanup-restore-race';
     const deletionToken = randomUUID();
     const initialTime = Date.now();
-    const deletedAt = new Date(initialTime - 59_000);
+    const deletedAt = new Date(initialTime - 9_000);
     await client.userTask.create({
       data: {
         id: taskId,
@@ -551,7 +551,7 @@ describe('UserTasksService SQLite interleavings', () => {
         userId: user.uid,
         title: 'Not expired',
         dueDate: '2026-12-10',
-        deletedAt: new Date(now - 10_000),
+        deletedAt: new Date(now - 5_000),
         deletionToken: randomUUID(),
       },
     });
@@ -591,7 +591,7 @@ describe('UserTasksService SQLite interleavings', () => {
     const remainingExpired = await client.userTask.findMany({
       where: {
         userId: user.uid,
-        deletedAt: { lte: new Date(now - 60_000) },
+        deletedAt: { lte: new Date(now - 10_000) },
       },
       select: { id: true },
     });

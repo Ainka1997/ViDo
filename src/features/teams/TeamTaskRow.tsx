@@ -12,11 +12,8 @@ import {
   AlertCircle,
   Trash2,
 } from 'lucide-react';
-import {
-  TeamTask,
-  TeamMilestone,
-  UserProfile,
-} from './types';
+import { TeamTask, TeamMilestone, UserProfile } from './types';
+import { sortCheckpointsNewestFirst } from '../../data/taskFilters';
 import { Button } from '../../components/ui';
 
 export interface TeamTaskRowProps {
@@ -103,19 +100,19 @@ export const TeamTaskRow: React.FC<TeamTaskRowProps> = ({
     switch (priority) {
       case 'high':
         return (
-          <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+          <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--red-soft)] text-[var(--red)] border border-[var(--red)]/25">
             High
           </span>
         );
       case 'medium':
         return (
-          <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+          <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--amber-soft)] text-[var(--amber)] border border-[var(--amber)]/25">
             Medium
           </span>
         );
       case 'low':
         return (
-          <span className="text-[10px] font-mono font-medium uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20">
+          <span className="text-[10px] font-mono font-medium uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--rail)] text-[var(--muted)] border border-[var(--line)]">
             Low
           </span>
         );
@@ -127,10 +124,10 @@ export const TeamTaskRow: React.FC<TeamTaskRowProps> = ({
   return (
     <div
       data-testid={`team-task-row-${task.id}`}
-      className={`p-4 rounded-2xl border transition-all ${
+      className={`p-4 rounded-xl border transition-all ${
         isCompleted
-          ? 'bg-[var(--surface)]/60 border-[var(--line)] opacity-85'
-          : 'bg-[var(--surface)] border-[var(--line)] shadow-xs hover:border-[var(--ink)]/20'
+          ? 'bg-[var(--canvas)]/60 border-[var(--line)] opacity-85'
+          : 'bg-[var(--surface)] border-[var(--line)] hover:border-[var(--line-strong)]'
       }`}
     >
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -354,7 +351,7 @@ export const TeamTaskRow: React.FC<TeamTaskRowProps> = ({
                 <span>Checkpoint History ({task.checkpoints.length})</span>
               </div>
               <div className="space-y-2">
-                {task.checkpoints.map((cp) => (
+                {sortCheckpointsNewestFirst(task.checkpoints).map((cp) => (
                   <div
                     key={cp.id}
                     className="p-2.5 rounded-lg bg-[var(--canvas)] border border-[var(--line)] text-xs space-y-1"

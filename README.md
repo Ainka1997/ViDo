@@ -77,12 +77,13 @@ Instead of relying on constant status meetings or ambiguous binary to-do lists, 
 | `/workspace/*` | Authenticated workspace (Firebase Auth emulator `:9099`, `demo-vido` project) backed by the NestJS user API on `:3001`. |
 | `/preview/*` | Full guest demo with deterministic sample data and browser-local planning state. |
 | `/preview\|workspace/tasks` | Filterable task management view for active responsibilities. |
-| `/preview\|workspace/today`, `/upcoming`, `/needs-attention`, `/completed`, `/archived` | Section-specific task lists derived from shared filters. |
+| `/preview\|workspace/today`, `/upcoming`, `/needs-attention`, `/completed` | Section-specific task lists derived from shared filters. |
+| `/preview\|workspace/archived` | Archived tasks view (currently hidden from sidebar navigation while parked; route and backend support remain intact). |
 | `/preview\|workspace/calendar` | Weekly/monthly planning calendar combining ViDo tasks and calendar events. |
 | `/preview\|workspace/analytics` | Completion analytics with editable weekly/monthly targets and cumulative progress. |
-| `/preview\|workspace/team/:teamId` | Shared team workspace with milestones, member roster, and collaborative task backlog (demo data in preview). |
-| `/workspace/team/:teamId` | Authenticated team workspace with lead permissions, member assignments, and progress tracking. |
-| `/style-lab` | Interactive sandbox for `Cobalt Blue`, `Deep Indigo`, and `Forest Green` accent palettes. |
+| `/preview\|workspace/team/:teamId` | Shared team workspace with deliverables workbench, dedicated Milestones tab, lead-only Settings tab (with Delete Team), and collaborative task logs. |
+| `/workspace/team/:teamId` | Authenticated team workspace with lead permissions, member assignments, team switching, and checkpoint log history. |
+| `/style-lab` | Interactive theme sandbox for `Chartreuse Sage`, `Periwinkle Lavender`, and `Apricot Meadow` palettes (persisted in `localStorage`). |
 
 ---
 
@@ -95,16 +96,25 @@ Instead of relying on constant status meetings or ambiguous binary to-do lists, 
 - **Zero-barrier demo**: `/preview/*` is fully interactive without an account.
 
 ### 👥 Team Workspaces & Shared Coordination
-- **Unified Sidebar Navigation**: Personal views (*Dashboard*, *Tasks*, *Calendar*, *Analytics*) alongside active collaborative spaces under `Teams & Shared Projects`.
-- **Email-Based Invitations**: Team Leads invite collaborators by Google email address with duplicate checking and case-insensitive matching.
-- **In-App Notification Center**: Top utility bar notification bell (`🔔`) alerts invited users in real-time, providing one-click **Accept** and **Reject** actions.
-- **Phased Milestone Roadmap**: Common project goals broken down into sequential delivery phases with target dates and status badges (`Completed`, `Active Phase`, `Upcoming`).
-- **Lead-Driven Permissions**: Team Leads administer team settings, milestones, and task assignments. Assignees maintain ownership over their progress (0–100%) and checkpoint logs. Tasks are read-only for non-assigned teammates.
+- **Dedicated Team Space Workbench**: Visually separated from personal tasks with a compact single-row team header (`Team Name`, role badge, inline **Switch team** dropdown, member avatars, **Invite Member**, and **Create Task**).
+- **Focused Section Tabs**:
+  - **Team Tasks & Deliverables** (default): Full-bleed split view with assignee filter (`All` / `Assigned to Me`), search, clean deliverable rows (no percentage bars), and a live `TeamTaskInspectorPane` with the same checkpoint log timeline as personal tasks.
+  - **Milestones**: Separate on-demand roadmap tab (`Completed`, `Active Phase`, `Upcoming`). Clicking any phase jumps back to Deliverables filtered to that milestone.
+  - **Settings** (Team Lead only): Team overview details and a **Danger Zone** with confirmed **Delete Team** (`DELETE /api/teams/:id`, cascading members, invitations, milestones, tasks, and checkpoints).
+- **Names-Only Assignment & Permissions**: Team Leads assign deliverables using member display names (emails kept internal). Assignees and Team Leads can mark deliverables complete (with confirmation + Undo) and log notes; non-assigned teammates have read-only access.
+- **Email-Based Invitations & Notification Bell**: Real-time top utility bar alert (`🔔`) with one-click **Accept** and **Reject** actions.
 
-### ✅ Task Lifecycle & Checkpoints
-- **Incremental progress tracking**: Measure work continuously rather than relying on binary done/not-done toggles.
-- **Timestamped checkpoints**: Keep a chronological audit trail of updates for every responsibility.
-- **Deadline-aware views**: Shared filters power Today, Upcoming, Needs Attention, Completed, and Archived sections.
+### ✅ Task Lifecycle, Checkpoints & Recovery
+- **Standalone manual checkpoint logs**: Add progress notes anytime independently of changing a task's status (`PATCH /api/user/tasks/:id` accepts checkpoint-only updates without touching `state` or `completedAt`).
+- **Newest-first timeline**: Checkpoint logs render newest entry at the top with an open-ended fading stem rising upward (signaling future updates), open rings for middle entries, and a closed solid dot at the bottom marking the task's origin—with the **Log Note** composer directly above.
+- **Safe completion & recovery**:
+  - Marking any personal or team task complete opens a **confirmation modal** first.
+  - After completion, a **6-second Undo toast** reverts the task back to active cleanly (restoring the previous checkpoints on personal tasks).
+  - Permanently deleted personal tasks use a **10-second soft-delete recovery window** (`UNDO_WINDOW_MS = 10_000`) enforced atomically in the backend.
+- **Unified Date & Time Pickers**: Custom editorial `DatePicker` and `TimePicker` (248px dial, presets, `±1m` nudges, AM/PM toggle) used consistently across every task, event, and milestone form.
+- **Archived Tasks (Parked / Hidden for Now)**:
+  - *Idea*: Archived tasks are responsibilities tucked away from daily lists, calendar, and analytics *without* deleting them—keeping their notes and history for later reference.
+  - *Current status*: The **Archived** sidebar link is currently hidden so navigation stays focused while there is no Archive/Unarchive button in the UI. The `/archived` route, sample fixtures, and backend `state: 'archived'` support remain intact so the feature can be brought back cleanly by adding an Archive/Unarchive control and syncing `state: 'archived'` with `isArchived`.
 
 ### 🗓️ Planning Calendar
 - Unified **weekly** and **monthly** layouts showing ViDo tasks and calendar commitments together.
@@ -117,9 +127,10 @@ Instead of relying on constant status meetings or ambiguous binary to-do lists, 
 - Monthly goal tracking with cumulative totals contributed by each week.
 - Editable targets persisted per user by the NestJS backend (live, `/api/user/planning-targets`) or in `localStorage` (preview), with progress bars and roll-up charts.
 
-### 🎨 Living Design System
-- Desktop-first, contrast-compliant UI with semantic CSS custom properties.
-- Three live accent palettes in `/style-lab`.
+### 🎨 Momentum Sunlit Design System
+- Inspired by calm, sunlit productivity aesthetics: ivory-sage canvas (`#f7f8f2`), pure white `245px` left sidebar and rounded cards (`#ffffff`), warm-olive hairlines (`#e7e9df`), forest-charcoal ink (`#242b20`), matcha progress hero card with conic-gradient ring (`#dff2b1`), and soft lavender focus card (`#efedf9`).
+- Single-row `72px` topbar with breadcrumb, expandable search (`/` or `⌘K`), priority filter, notification bell, and signature primary CTA.
+- Three persistent, theme-reactive palettes in both **Settings → Appearance & Themes** and `/style-lab`: **Chartreuse Sage** (default `#cef66c`), **Periwinkle Lavender** (`#d8d4fb`), and **Apricot Meadow** (`#ffd9a0`). Saved to `localStorage` (`vido_accent`) and restored before first paint in `src/main.tsx`.
 
 ---
 

@@ -131,6 +131,42 @@ describe('MockTeamRepository', () => {
     expect(updated.checkpoints[0].note).toBe('All tests passing cleanly');
   });
 
+  it('deletes a team and cascades removal of its invitations, milestones, and tasks', async () => {
+    const team = await repo.createTeam('Temp Team', 'To be removed', {
+      id: 'owner-1',
+      email: 'owner@vido.app',
+      name: 'Owner',
+    });
+    await repo.sendInvitation(
+      team.id,
+      team.name,
+      { id: 'owner-1', email: 'owner@vido.app', name: 'Owner' },
+      'guest@vido.app'
+    );
+    await repo.createMilestone(team.id, 'Phase 1', '2026-12-01', 0);
+    await repo.createTeamTask({
+      teamId: team.id,
+      title: 'Cleanup task',
+      description: 'Will be cascaded',
+      deadline: '2026-12-02T18:00:00Z',
+      priority: 'low',
+      status: 'active',
+      progress: 0,
+      assigneeId: 'owner-1',
+      assigneeName: 'Owner',
+      assigneeEmail: 'owner@vido.app',
+      leadId: 'owner-1',
+    });
+
+    await repo.deleteTeam(team.id);
+
+    expect(await repo.getTeam(team.id)).toBeNull();
+    expect(await repo.getTeams('owner-1')).toHaveLength(0);
+    expect(await repo.getInvitations('guest@vido.app')).toHaveLength(0);
+    expect(await repo.getMilestones(team.id)).toHaveLength(0);
+    expect(await repo.getTeamTasks(team.id)).toHaveLength(0);
+  });
+
   it('allows only the Team Lead to delete and restore a task within the undo window', async () => {
     const task = await repo.createTeamTask({
       teamId: 'team-alpha-launch',

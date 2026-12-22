@@ -340,6 +340,31 @@ export class MockTeamRepository implements TeamRepository {
     return newTeam;
   }
 
+  async deleteTeam(teamId: string): Promise<void> {
+    const teams = this.load<Team[]>(TEAMS_KEY, INITIAL_MOCK_TEAMS);
+    const invites = this.load<TeamInvitation[]>(INVITES_KEY, INITIAL_MOCK_INVITES);
+    const milestones = this.load<TeamMilestone[]>(MILESTONES_KEY, INITIAL_MOCK_MILESTONES);
+    const tasks = this.load<TeamTask[]>(TASKS_KEY, INITIAL_MOCK_TASKS);
+
+    this.save(
+      TEAMS_KEY,
+      teams.filter((t) => t.id !== teamId)
+    );
+    this.save(
+      INVITES_KEY,
+      invites.filter((i) => i.teamId !== teamId)
+    );
+    this.save(
+      MILESTONES_KEY,
+      milestones.filter((m) => m.teamId !== teamId)
+    );
+    this.save(
+      TASKS_KEY,
+      tasks.filter((t) => t.teamId !== teamId)
+    );
+    this.notifyListeners();
+  }
+
   async removeMember(teamId: string, memberId: string): Promise<void> {
     const teams = this.load<Team[]>(TEAMS_KEY, INITIAL_MOCK_TEAMS);
     const updated = teams.map((team) => {

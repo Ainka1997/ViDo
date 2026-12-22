@@ -73,7 +73,11 @@ describe('TeamTaskCreateModal', () => {
     expect(screen.getByLabelText(/task title/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/target deadline/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/associated milestone/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/assign deliverable to/i)).toBeInTheDocument();
+    const assigneeTrigger = screen.getByLabelText(/assign deliverable to/i);
+    expect(assigneeTrigger).toBeInTheDocument();
+    fireEvent.click(assigneeTrigger);
+    expect(screen.getByRole('option', { name: 'Alex Developer' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /alex@vido\.app/i })).not.toBeInTheDocument();
   });
 
   it('creates task and invokes callbacks upon submission', async () => {
@@ -95,12 +99,10 @@ describe('TeamTaskCreateModal', () => {
     fireEvent.change(screen.getByLabelText(/task title/i), {
       target: { value: 'Implement WebSocket Sync' },
     });
-    fireEvent.change(screen.getByLabelText(/associated milestone/i), {
-      target: { value: 'm-phase-1' },
-    });
-    fireEvent.change(screen.getByLabelText(/assign deliverable to/i), {
-      target: { value: 'user-member-1' },
-    });
+    fireEvent.click(screen.getByLabelText(/associated milestone/i));
+    fireEvent.click(screen.getByRole('option', { name: /phase 1: foundation architecture/i }));
+    fireEvent.click(screen.getByLabelText(/assign deliverable to/i));
+    fireEvent.click(screen.getByRole('option', { name: 'Alex Developer' }));
 
     const submitBtn = screen.getByRole('button', { name: /create task/i });
     fireEvent.click(submitBtn);

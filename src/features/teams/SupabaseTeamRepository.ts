@@ -153,6 +153,13 @@ export class SupabaseTeamRepository implements TeamRepository {
     };
   }
 
+  async deleteTeam(teamId: string): Promise<void> {
+    const { error } = await this.client.from('teams').delete().eq('id', teamId);
+    if (error) {
+      throw new Error(`Failed to delete team: ${error.message}`);
+    }
+  }
+
   async removeMember(teamId: string, memberId: string): Promise<void> {
     await this.client
       .from('team_members')

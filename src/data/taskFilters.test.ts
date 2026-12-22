@@ -5,6 +5,7 @@ import {
   getHomeDashboardTasks,
   buildHomeDashboard,
   HOME_LIMITS,
+  sortCheckpointsNewestFirst,
 } from './taskFilters';
 
 describe('taskFilters', () => {
@@ -99,6 +100,20 @@ describe('taskFilters', () => {
     expect(home.today.items.some((t) => t.id === 'task-real-today-1')).toBe(true);
     expect(home.upcoming.items.some((t) => t.id === 'task-real-today-1')).toBe(false);
     expect(home.upcoming.items.some((t) => t.id === 'task-real-future-1')).toBe(true);
+  });
+
+  it('sorts checkpoints newest-first without mutating the input array', () => {
+    const input = [
+      { id: 'cp-1', timestamp: '2026-11-15T11:00:00Z', note: 'Oldest' },
+      { id: 'cp-2', timestamp: '2026-11-16T15:30:00Z', note: 'Middle' },
+      { id: 'cp-3', timestamp: '2026-11-16T15:30:00Z', note: 'Same timestamp newer append' },
+      { id: 'cp-4', timestamp: '2026-11-17T09:00:00Z', note: 'Newest' },
+    ];
+
+    const sorted = sortCheckpointsNewestFirst(input);
+
+    expect(sorted.map((cp) => cp.id)).toEqual(['cp-4', 'cp-3', 'cp-2', 'cp-1']);
+    expect(input.map((cp) => cp.id)).toEqual(['cp-1', 'cp-2', 'cp-3', 'cp-4']);
   });
 });
 

@@ -65,7 +65,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
         {pendingCount > 0 && (
           <span
             data-testid="notification-badge"
-            className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 bg-[var(--accent)] text-white text-xs font-bold rounded-full flex items-center justify-center shadow-xs animate-pulse"
+            className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-[var(--accent)] text-white text-[10px] font-bold tabular-nums rounded-full flex items-center justify-center shadow-xs"
           >
             {pendingCount}
           </span>
@@ -75,7 +75,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
       {isOpen && (
         <div
           data-testid="notification-dropdown"
-          className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-lg z-50 overflow-hidden text-sm"
+          className="absolute right-0 mt-2 w-[min(22rem,calc(100vw-1.5rem))] sm:w-96 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-lg z-50 overflow-hidden text-sm"
         >
           <div className="px-4 py-3 border-b border-[var(--line)] flex items-center justify-between bg-[var(--canvas)]/60">
             <div className="flex items-center gap-2">
@@ -116,7 +116,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                         type="button"
                         disabled={isProcessing || isLoading}
                         onClick={() => handleAction(inv.id, false)}
-                        className="px-3 py-1.5 rounded-md border border-[var(--line)] text-xs font-medium text-[var(--muted)] hover:text-red-600 hover:border-red-200 hover:bg-red-50/50 transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                        className="px-3 py-1.5 rounded-md border border-[var(--line)] text-xs font-medium text-[var(--muted)] hover:text-[var(--red)] hover:border-[var(--red)]/30 hover:bg-[var(--red-soft)] transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
                       >
                         <X className="w-3.5 h-3.5" />
                         <span>Reject</span>

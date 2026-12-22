@@ -252,7 +252,7 @@ describe('UserTasksService', () => {
     vi.setSystemTime(fixedNow);
     const { service, taskRepo } = makeHarness();
     const deletionToken = 'b6f6a0a9-7d25-45c5-9380-0d8c1090e8a4';
-    const deletedAt = new Date(fixedNow.getTime() - 10_000);
+    const deletedAt = new Date(fixedNow.getTime() - 5_000);
     taskRepo.findMany
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([
@@ -264,13 +264,13 @@ describe('UserTasksService', () => {
     expect(result[0]).toMatchObject({
       task: { id: 'task-1' },
       deletedAt: deletedAt.toISOString(),
-      undoExpiresAt: new Date(deletedAt.getTime() + 60_000).toISOString(),
+      undoExpiresAt: new Date(deletedAt.getTime() + 10_000).toISOString(),
       deletionToken,
     });
     expect(taskRepo.findMany).toHaveBeenLastCalledWith({
       where: {
         userId: user.uid,
-        deletedAt: { gt: new Date(fixedNow.getTime() - 60_000) },
+        deletedAt: { gt: new Date(fixedNow.getTime() - 10_000) },
         deletionToken: { not: null },
       },
       orderBy: { deletedAt: 'desc' },
@@ -358,6 +358,53 @@ describe('UserTasksService', () => {
     expect(taskRepo.update).toHaveBeenCalledTimes(1);
   });
 
+  it('allows checkpoint-only PATCH payloads without overwriting state or completedAt', async () => {
+    const { service, taskRepo } = makeHarness();
+    const checkpoints = [
+      { id: 'cp-1', timestamp: fixedNow.toISOString(), note: 'Called vendor for estimate' },
+    ];
+    taskRepo.update.mockResolvedValue(
+      makeTask({ state: 'completed', completedAt: fixedNow, checkpoints: JSON.stringify(checkpoints) })
+    );
+
+    const updated = await service.updateUserTask(
+      'task-1',
+      Object.assign(new UpdateUserTaskDto(), { checkpoints }),
+      user
+    );
+
+    expect(taskRepo.update).toHaveBeenCalledWith({
+      where: { id: 'task-1', userId: user.uid, deletedAt: null },
+      data: { checkpoints: JSON.stringify(checkpoints) },
+    });
+    expect(updated.checkpoints).toEqual(checkpoints);
+
+    await expectHttpError(
+      service.updateUserTask(
+        'task-1',
+        Object.assign(new UpdateUserTaskDto(), {
+          checkpoints,
+          title: 'Cannot mix notes and editable fields',
+        }),
+        user
+      ),
+      400,
+      'VALIDATION_FAILED'
+    );
+    await expectHttpError(
+      service.updateUserTask(
+        'task-1',
+        Object.assign(new UpdateUserTaskDto(), {
+          completedAt: fixedNow.toISOString(),
+        }),
+        user
+      ),
+      400,
+      'VALIDATION_FAILED'
+    );
+    expect(taskRepo.update).toHaveBeenCalledTimes(1);
+  });
+
   it('soft-deletes once and returns the same token and expiry for repeated delete requests', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(fixedNow);
@@ -381,7 +428,7 @@ describe('UserTasksService', () => {
     expect(first).toMatchObject({
       id: 'task-1',
       deletedAt: fixedNow.toISOString(),
-      undoExpiresAt: new Date(fixedNow.getTime() + 60_000).toISOString(),
+      undoExpiresAt: new Date(fixedNow.getTime() + 10_000).toISOString(),
       alreadyPending: false,
     });
     expect(second).toMatchObject({ ...first, alreadyPending: true });
@@ -399,7 +446,7 @@ describe('UserTasksService', () => {
     const { service, taskRepo, queryRaw } = makeHarness();
     const deletionToken = 'b6f6a0a9-7d25-45c5-9380-0d8c1090e8a4';
     const pendingTask = makeTask({
-      deletedAt: new Date(fixedNow.getTime() - 59_000),
+      deletedAt: new Date(fixedNow.getTime() - 9_000),
       deletionToken,
     });
     taskRepo.findFirst.mockResolvedValue(pendingTask);
@@ -452,7 +499,7 @@ describe('UserTasksService', () => {
     expect(secondDeletion.deletionToken).not.toBe(firstDeletion.deletionToken);
     expect(secondDeletion.deletedAt).toBe(new Date(fixedNow.getTime() + 1_000).toISOString());
     expect(secondDeletion.undoExpiresAt).toBe(
-      new Date(fixedNow.getTime() + 61_000).toISOString()
+      new Date(fixedNow.getTime() + 11_000).toISOString()
     );
   });
 
@@ -462,7 +509,7 @@ describe('UserTasksService', () => {
     const { service, taskRepo, queryRaw } = makeHarness();
     const deletionToken = 'b6f6a0a9-7d25-45c5-9380-0d8c1090e8a4';
     const pendingTask = makeTask({
-      deletedAt: new Date(fixedNow.getTime() - 10_000),
+      deletedAt: new Date(fixedNow.getTime() - 5_000),
       deletionToken,
     });
     taskRepo.findFirst
@@ -484,7 +531,7 @@ describe('UserTasksService', () => {
     expect(restoreSqlText).toContain("julianday('now')");
     expect(restoreSqlText).toContain('RETURNING *');
     expect(parameters).toEqual(
-      expect.arrayContaining(['task-1', user.uid, deletionToken, 60_000])
+      expect.arrayContaining(['task-1', user.uid, deletionToken, 10_000])
     );
 
     await expectHttpError(
@@ -508,7 +555,7 @@ describe('UserTasksService', () => {
 
     taskRepo.findFirst.mockResolvedValue(
       makeTask({
-        deletedAt: new Date(fixedNow.getTime() - 61_000),
+        deletedAt: new Date(fixedNow.getTime() - 11_000),
         deletionToken: newToken,
       })
     );
@@ -536,7 +583,7 @@ describe('UserTasksService', () => {
     const deletionToken = 'b6f6a0a9-7d25-45c5-9380-0d8c1090e8a4';
     taskRepo.findFirst.mockResolvedValue(
       makeTask({
-        deletedAt: new Date(fixedNow.getTime() - 60_000),
+        deletedAt: new Date(fixedNow.getTime() - 10_000),
         deletionToken,
       })
     );
@@ -573,7 +620,7 @@ describe('UserTasksService', () => {
   it('purges expired tasks and clears only same-user calendar links transactionally', async () => {
     const { service, taskRepo, calendarRepo, prisma } = makeHarness();
     const expired = makeTask({
-      deletedAt: new Date(Date.now() - 61_000),
+      deletedAt: new Date(Date.now() - 11_000),
       deletionToken: 'b6f6a0a9-7d25-45c5-9380-0d8c1090e8a4',
     });
     taskRepo.findMany

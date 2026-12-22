@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { Clock } from 'lucide-react';
+import { Clock, Minus, Plus } from 'lucide-react';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
@@ -19,15 +19,24 @@ const format12 = (time: string): string => {
 type Period = 'AM' | 'PM';
 type Mode = 'hour' | 'minute';
 
-const HOURS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const MINUTES = Array.from({ length: 60 }, (_, minute) => minute);
 const FIVE_MINUTE_MARKS = Array.from({ length: 12 }, (_, index) => index * 5);
 
-const DIAL_SIZE = 240;
-const HOUR_RADIUS = 82;
-const MINUTE_TICK_RADIUS = 104;
-const HOUR_ITEM_SIZE = 32;
-const MINUTE_ITEM_SIZE = 8;
+const QUICK_PRESETS: { label: string; value: string }[] = [
+  { label: '9 AM', value: '09:00' },
+  { label: '12 PM', value: '12:00' },
+  { label: '5 PM', value: '17:00' },
+  { label: '11:59 PM', value: '23:59' },
+];
+
+const DIAL_SIZE = 248;
+const DIAL_CENTER = DIAL_SIZE / 2;
+const LABEL_RADIUS = 92;
+const TICK_OUTER = 118;
+const TICK_INNER_MINOR = 114;
+const TICK_INNER_MAJOR = 111;
+const ITEM_SIZE = 34;
 
 export interface TimePickerProps {
   label?: string;
@@ -76,7 +85,8 @@ export const TimePicker: React.FC<TimePickerProps> = ({
   const focusDialRef = useRef(false);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
 
-  const periodDisabled = (p: Period): boolean => (p === 'AM' ? 12 * 60 - 1 : 24 * 60 - 1) < minMinutes;
+  const periodDisabled = (p: Period): boolean =>
+    (p === 'AM' ? 12 * 60 - 1 : 24 * 60 - 1) < minMinutes;
 
   const hourFromPeriod = (h12: number, p: Period): number =>
     p === 'PM' ? (h12 % 12) + 12 : h12 % 12;
@@ -88,7 +98,8 @@ export const TimePicker: React.FC<TimePickerProps> = ({
 
   const minuteDisabled = (m: number): boolean => valueH24 * 60 + m < minMinutes;
 
-  const lowestMinute = (h24: number): number => Math.min(59, Math.max(0, minMinutes - h24 * 60));
+  const lowestMinute = (h24: number): number =>
+    Math.min(59, Math.max(0, minMinutes - h24 * 60));
 
   const selectHour = (h12: number) => {
     if (hourDisabled(h12)) return;
@@ -113,6 +124,23 @@ export const TimePicker: React.FC<TimePickerProps> = ({
     }
   };
 
+  const applyPreset = (presetValue: string) => {
+    if (toMinutes(presetValue) < minMinutes) return;
+    const h = Number(presetValue.split(':')[0]);
+    setPeriod(h >= 12 ? 'PM' : 'AM');
+    onChange(presetValue);
+  };
+
+  const nudgeMinute = (delta: number) => {
+    if (!hasValue) return;
+    const total = valueH24 * 60 + valueMinute + delta;
+    if (total < minMinutes || total > 24 * 60 - 1) return;
+    const nextH = Math.floor(total / 60);
+    const nextM = total % 60;
+    setPeriod(nextH >= 12 ? 'PM' : 'AM');
+    onChange(build24(nextH, nextM));
+  };
+
   const clear = () => {
     onChange('');
     setMode('hour');
@@ -128,7 +156,9 @@ export const TimePicker: React.FC<TimePickerProps> = ({
   const updatePosition = () => {
     const trigger = triggerRef.current?.getBoundingClientRect();
     if (!trigger) return;
-    const modal = triggerRef.current?.closest('[role="dialog"][aria-modal="true"]') as HTMLElement | null;
+    const modal = triggerRef.current?.closest(
+      '[role="dialog"][aria-modal="true"]'
+    ) as HTMLElement | null;
     const container = modal?.getBoundingClientRect() ?? {
       left: 0,
       top: 0,
@@ -137,25 +167,37 @@ export const TimePicker: React.FC<TimePickerProps> = ({
     };
     const popover = popoverRef.current?.getBoundingClientRect();
     const margin = 8;
-    const estimatedWidth = popover?.width ?? 260;
-    const estimatedHeight = popover?.height ?? 360;
+    const estimatedWidth = popover?.width ?? 296;
+    const estimatedHeight = popover?.height ?? 420;
     let left = container.left + container.width / 2 - estimatedWidth / 2;
     let top = container.top + container.height / 2 - estimatedHeight / 2;
     if (popover) {
-      if (left + popover.width > window.innerWidth - margin) left = window.innerWidth - popover.width - margin;
+      if (left + popover.width > window.innerWidth - margin) {
+        left = window.innerWidth - popover.width - margin;
+      }
       if (left < margin) left = margin;
-      if (top + popover.height > window.innerHeight - margin) top = window.innerHeight - popover.height - margin;
+      if (top + popover.height > window.innerHeight - margin) {
+        top = window.innerHeight - popover.height - margin;
+      }
       if (top < margin) top = margin;
     }
     setCoords({ top, left });
   };
 
   const openPopover = () => {
-    const initial: Period = hasValue ? (valueH24 >= 12 ? 'PM' : 'AM') : periodDisabled('AM') ? 'PM' : 'AM';
+    const initial: Period = hasValue
+      ? valueH24 >= 12
+        ? 'PM'
+        : 'AM'
+      : periodDisabled('AM')
+      ? 'PM'
+      : 'AM';
     setPeriod(initial);
     setMode('hour');
     focusDialRef.current = true;
-    const modal = triggerRef.current?.closest('[role="dialog"][aria-modal="true"]') as HTMLElement | null;
+    const modal = triggerRef.current?.closest(
+      '[role="dialog"][aria-modal="true"]'
+    ) as HTMLElement | null;
     const container = modal?.getBoundingClientRect() ?? {
       left: 0,
       top: 0,
@@ -163,8 +205,8 @@ export const TimePicker: React.FC<TimePickerProps> = ({
       height: window.innerHeight,
     };
     setCoords({
-      top: container.top + container.height / 2 - 180,
-      left: container.left + container.width / 2 - 130,
+      top: Math.max(8, container.top + container.height / 2 - 210),
+      left: Math.max(8, container.left + container.width / 2 - 148),
     });
     flushSync(() => {
       setOpen(true);
@@ -236,6 +278,7 @@ export const TimePicker: React.FC<TimePickerProps> = ({
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest('button')) return;
     event.preventDefault();
     setDragging(true);
     selectFromAngle(event.clientX, event.clientY);
@@ -252,7 +295,12 @@ export const TimePicker: React.FC<TimePickerProps> = ({
 
   const items =
     mode === 'hour'
-      ? HOURS.map((v) => ({ val: v, disabled: hourDisabled(v), label: String(v), aria: `${v} o'clock` }))
+      ? HOURS.map((v) => ({
+          val: v,
+          disabled: hourDisabled(v),
+          label: String(v),
+          aria: `${v} o'clock`,
+        }))
       : FIVE_MINUTE_MARKS.map((v) => ({
           val: v,
           disabled: minuteDisabled(v),
@@ -260,9 +308,16 @@ export const TimePicker: React.FC<TimePickerProps> = ({
           aria: `${v} minutes`,
         }));
 
-  const selectedVal = !hasValue ? null : mode === 'hour' ? valueH24 % 12 || 12 : valueMinute;
+  const selectedVal = !hasValue
+    ? null
+    : mode === 'hour'
+    ? valueH24 % 12 || 12
+    : valueMinute;
   const enabledVals = items.filter((i) => !i.disabled).map((i) => i.val);
-  const tabVal = selectedVal !== null && enabledVals.includes(selectedVal) ? selectedVal : enabledVals[0];
+  const tabVal =
+    selectedVal !== null && enabledVals.includes(selectedVal)
+      ? selectedVal
+      : enabledVals[0];
 
   const enabledMinutes = MINUTES.filter((minute) => !minuteDisabled(minute));
 
@@ -313,24 +368,18 @@ export const TimePicker: React.FC<TimePickerProps> = ({
   };
 
   const describedBy = error || helperText ? noteId : undefined;
-  const hourText = hasValue ? String(valueH24 % 12 || 12) : '--';
+  const hourText = hasValue ? pad(valueH24 % 12 || 12) : '--';
   const minuteText = hasValue ? pad(valueMinute) : '--';
 
-  const tabBase = 'px-2 py-1 rounded-lg text-2xl font-semibold tabular-nums transition-colors';
-  const tabActive = 'bg-[var(--accent-soft)] text-[var(--accent)]';
-  const tabIdle = 'text-[var(--muted)] hover:bg-[var(--canvas)]';
-  const smallBtn =
-    'px-2.5 py-1 rounded-lg text-xs font-semibold border border-[var(--line)] text-[var(--ink)] hover:bg-[var(--canvas)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent';
-
-  const radius = mode === 'hour' ? HOUR_RADIUS : MINUTE_TICK_RADIUS;
-  const handAngle = !hasValue
+  const isOffFiveMinute = mode === 'minute' && hasValue && valueMinute % 5 !== 0;
+  const handAngleDeg = !hasValue
     ? -90
     : mode === 'hour'
-      ? ((valueH24 % 12) * 30 - 90)
-      : (valueMinute * 6 - 90);
-  const handLength = radius - 14;
-  const handX = DIAL_SIZE / 2 + handLength * Math.cos((handAngle * Math.PI) / 180);
-  const handY = DIAL_SIZE / 2 + handLength * Math.sin((handAngle * Math.PI) / 180);
+    ? (valueH24 % 12) * 30 - 90
+    : valueMinute * 6 - 90;
+  const handRad = (handAngleDeg * Math.PI) / 180;
+  const handX = DIAL_CENTER + LABEL_RADIUS * Math.cos(handRad);
+  const handY = DIAL_CENTER + LABEL_RADIUS * Math.sin(handRad);
 
   return (
     <div className="w-full relative">
@@ -350,170 +399,283 @@ export const TimePicker: React.FC<TimePickerProps> = ({
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
         onClick={() => (open ? closePopover(false) : openPopover())}
-        className={`w-full flex items-center justify-between gap-2 px-3.5 py-2 text-sm text-left bg-[var(--surface)] border rounded-lg transition-colors hover:bg-[var(--canvas)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 disabled:opacity-50 disabled:cursor-not-allowed ${
+        className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-sm text-left bg-[var(--surface)] border rounded-lg transition-colors hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
           error ? 'border-[var(--amber)]' : 'border-[var(--line)]'
-        } ${hasValue ? 'text-[var(--ink)]' : 'text-[var(--faint)]'}`}
+        } ${hasValue ? 'text-[var(--ink)] font-medium tabular-nums' : 'text-[var(--faint)]'}`}
       >
         <span>{hasValue ? format12(value) : 'No time set'}</span>
         <Clock className="w-4 h-4 text-[var(--muted)] shrink-0" aria-hidden="true" />
       </button>
 
-      {open ? createPortal(
-        <div
-          ref={popoverRef}
-          role="dialog"
-          aria-label={label ? `Choose ${label.replace(/\s*\(optional\)\s*$/i, '').toLowerCase()}` : 'Choose time'}
-          tabIndex={-1}
-          onKeyDown={handlePopoverKeyDown}
-          style={{ position: 'fixed', top: (coords?.top ?? 0), left: (coords?.left ?? 0), zIndex: 1000 }}
-          className="w-[17rem] p-3 bg-[var(--surface)] border border-[var(--line)] rounded-xl shadow-lg"
-        >
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-0.5">
-              <button
-                type="button"
-                aria-pressed={mode === 'hour'}
-                aria-label="Hour"
-                onClick={() => {
-                  focusDialRef.current = true;
-                  setMode('hour');
-                }}
-                className={`${tabBase} ${mode === 'hour' ? tabActive : tabIdle}`}
-              >
-                {hourText}
-              </button>
-              <span className="text-2xl font-semibold text-[var(--faint)]" aria-hidden="true">
-                :
-              </span>
-              <button
-                type="button"
-                aria-pressed={mode === 'minute'}
-                aria-label="Minute"
-                disabled={!hasValue}
-                onClick={() => {
-                  focusDialRef.current = true;
-                  setMode('minute');
-                }}
-                className={`${tabBase} ${mode === 'minute' ? tabActive : tabIdle} disabled:opacity-40 disabled:cursor-not-allowed`}
-              >
-                {minuteText}
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-1" role="group" aria-label="AM or PM">
-              {(['AM', 'PM'] as Period[]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  aria-pressed={period === p}
-                  disabled={periodDisabled(p)}
-                  onClick={() => selectPeriod(p)}
-                  className={`px-2 py-0.5 rounded-md text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                    period === p
-                      ? 'bg-[var(--accent)] text-white'
-                      : 'text-[var(--muted)] hover:bg-[var(--canvas)]'
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div
-            ref={dialRef}
-            role="group"
-            aria-label={mode === 'hour' ? 'Select hour' : 'Select minute'}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerLeave={handlePointerUp}
-            className="relative mx-auto rounded-full bg-[var(--canvas)] select-none touch-none"
-            style={{ width: DIAL_SIZE, height: DIAL_SIZE }}
-            tabIndex={0}
-            onKeyDown={handleDialKeyDown}
-          >
-            <svg
-              className="absolute inset-0 pointer-events-none"
-              width={DIAL_SIZE}
-              height={DIAL_SIZE}
-              aria-hidden="true"
+      {open
+        ? createPortal(
+            <div
+              ref={popoverRef}
+              role="dialog"
+              aria-label={
+                label
+                  ? `Choose ${label.replace(/\s*\(optional\)\s*$/i, '').toLowerCase()}`
+                  : 'Choose time'
+              }
+              tabIndex={-1}
+              onKeyDown={handlePopoverKeyDown}
+              style={{
+                position: 'fixed',
+                top: coords?.top ?? 0,
+                left: coords?.left ?? 0,
+                zIndex: 1000,
+              }}
+              className="w-[18.5rem] p-4 bg-[var(--surface)] border border-[var(--line-strong)] rounded-2xl shadow-2xl space-y-3.5"
             >
-              <line
-                x1={DIAL_SIZE / 2}
-                y1={DIAL_SIZE / 2}
-                x2={handX}
-                y2={handY}
-                stroke="var(--accent)"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-              <circle
-                cx={DIAL_SIZE / 2}
-                cy={DIAL_SIZE / 2}
-                r="4"
-                fill="var(--accent)"
-              />
-              <circle cx={handX} cy={handY} r="6" fill="var(--accent)" />
-            </svg>
+              {/* Digital Readout + Horizontal AM/PM Toggle */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-0.5 bg-[var(--canvas)] border border-[var(--line)] rounded-xl p-1">
+                  <button
+                    type="button"
+                    aria-pressed={mode === 'hour'}
+                    aria-label="Hour"
+                    onClick={() => {
+                      focusDialRef.current = true;
+                      setMode('hour');
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-2xl font-display font-bold tabular-nums leading-none transition-colors cursor-pointer ${
+                      mode === 'hour'
+                        ? 'bg-[var(--accent)] text-white shadow-2xs'
+                        : 'text-[var(--ink)] hover:bg-[var(--rail)]'
+                    }`}
+                  >
+                    {hourText}
+                  </button>
+                  <span
+                    className="text-xl font-bold text-[var(--faint)] px-0.5 select-none"
+                    aria-hidden="true"
+                  >
+                    :
+                  </span>
+                  <button
+                    type="button"
+                    aria-pressed={mode === 'minute'}
+                    aria-label="Minute"
+                    disabled={!hasValue}
+                    onClick={() => {
+                      focusDialRef.current = true;
+                      setMode('minute');
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-2xl font-display font-bold tabular-nums leading-none transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                      mode === 'minute'
+                        ? 'bg-[var(--accent)] text-white shadow-2xs'
+                        : 'text-[var(--ink)] hover:bg-[var(--rail)]'
+                    }`}
+                  >
+                    {minuteText}
+                  </button>
+                </div>
 
-            {items.map((item, i) => {
-              const radius = mode === 'hour' ? HOUR_RADIUS : MINUTE_TICK_RADIUS;
-              const size = mode === 'hour' ? HOUR_ITEM_SIZE : MINUTE_ITEM_SIZE;
-              const angle = (i / items.length) * 2 * Math.PI - Math.PI / 2;
-              const left = DIAL_SIZE / 2 + radius * Math.cos(angle) - size / 2;
-              const top = DIAL_SIZE / 2 + radius * Math.sin(angle) - size / 2;
-              const isSelected = item.val === selectedVal;
-
-              return (
-                <button
-                  key={item.val}
-                  type="button"
-                  data-val={item.val}
-                  aria-label={item.aria}
-                  aria-pressed={isSelected}
-                  disabled={item.disabled}
-                  tabIndex={item.val === tabVal ? 0 : -1}
-                  onClick={() => (mode === 'hour' ? selectHour(item.val) : selectMinute(item.val))}
-                  style={{ left, top, width: size, height: size }}
-                  className={`absolute rounded-full text-[10px] tabular-nums transition-colors ${
-                    mode === 'hour'
-                      ? isSelected
-                        ? 'bg-[var(--accent)] text-white font-semibold'
-                        : item.disabled
-                          ? 'text-[var(--faint)] opacity-40 cursor-not-allowed'
-                          : 'text-[var(--ink)] hover:bg-[var(--surface)]'
-                      : isSelected
-                        ? 'bg-[var(--accent)] text-white font-semibold'
-                        : item.disabled
-                          ? 'text-[var(--faint)] opacity-40 cursor-not-allowed'
-                          : 'text-[var(--ink)] hover:bg-[var(--surface)]'
-                  }`}
+                <div
+                  className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--canvas)] p-0.5 shrink-0"
+                  role="group"
+                  aria-label="AM or PM"
                 >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
+                  {(['AM', 'PM'] as Period[]).map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      aria-pressed={period === p}
+                      disabled={periodDisabled(p)}
+                      onClick={() => selectPeriod(p)}
+                      className={`px-2.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                        period === p
+                          ? 'bg-[var(--ink)] text-[var(--surface)] shadow-2xs'
+                          : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-          <div className="mt-3 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              {clearable && (
-                <button type="button" disabled={!hasValue} onClick={clear} className={smallBtn}>
-                  Clear
+              {/* Helper caption for current step */}
+              <div className="flex items-center justify-between text-[11px] text-[var(--faint)] px-0.5">
+                <span className="font-semibold uppercase tracking-wider">
+                  {mode === 'hour' ? 'Select hour' : 'Select minute'}
+                </span>
+                {mode === 'minute' && hasValue && (
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label="Previous minute"
+                      onClick={() => nudgeMinute(-1)}
+                      className="p-0.5 rounded border border-[var(--line)] hover:bg-[var(--rail)] text-[var(--ink)] cursor-pointer"
+                    >
+                      <Minus className="w-3 h-3" />
+                    </button>
+                    <span className="tabular-nums font-medium text-[var(--muted)] px-0.5">
+                      1m
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Next minute"
+                      onClick={() => nudgeMinute(1)}
+                      className="p-0.5 rounded border border-[var(--line)] hover:bg-[var(--rail)] text-[var(--ink)] cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Precision Analog Clock Face with 60 Tick Marks */}
+              <div
+                ref={dialRef}
+                role="group"
+                aria-label={mode === 'hour' ? 'Select hour' : 'Select minute'}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerLeave={handlePointerUp}
+                className="relative mx-auto rounded-full bg-[var(--canvas)] border border-[var(--line)] select-none touch-none shadow-inner"
+                style={{ width: DIAL_SIZE, height: DIAL_SIZE }}
+                tabIndex={0}
+                onKeyDown={handleDialKeyDown}
+              >
+                <svg
+                  className="absolute inset-0 pointer-events-none"
+                  width={DIAL_SIZE}
+                  height={DIAL_SIZE}
+                  aria-hidden="true"
+                >
+                  {/* 60 hairline tick marks around bezel */}
+                  {MINUTES.map((tick) => {
+                    const isMajor = tick % 5 === 0;
+                    const angle = (tick * 6 - 90) * (Math.PI / 180);
+                    const inner = isMajor ? TICK_INNER_MAJOR : TICK_INNER_MINOR;
+                    return (
+                      <line
+                        key={tick}
+                        x1={DIAL_CENTER + inner * Math.cos(angle)}
+                        y1={DIAL_CENTER + inner * Math.sin(angle)}
+                        x2={DIAL_CENTER + TICK_OUTER * Math.cos(angle)}
+                        y2={DIAL_CENTER + TICK_OUTER * Math.sin(angle)}
+                        stroke={isMajor ? 'var(--line-strong)' : 'var(--line)'}
+                        strokeWidth={isMajor ? '1.5' : '1'}
+                        strokeLinecap="round"
+                      />
+                    );
+                  })}
+
+                  {/* Active Clock Hand */}
+                  {hasValue && (
+                    <>
+                      <line
+                        x1={DIAL_CENTER}
+                        y1={DIAL_CENTER}
+                        x2={handX}
+                        y2={handY}
+                        stroke="var(--accent)"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                      />
+                      <circle cx={DIAL_CENTER} cy={DIAL_CENTER} r="4.5" fill="var(--accent)" />
+                      <circle
+                        cx={handX}
+                        cy={handY}
+                        r={isOffFiveMinute ? 8 : ITEM_SIZE / 2}
+                        fill="var(--accent)"
+                      />
+                      {isOffFiveMinute && (
+                        <circle cx={handX} cy={handY} r="3" fill="#ffffff" />
+                      )}
+                    </>
+                  )}
+                  {!hasValue && (
+                    <circle cx={DIAL_CENTER} cy={DIAL_CENTER} r="4" fill="var(--line-strong)" />
+                  )}
+                </svg>
+
+                {/* Clickable 34x34px Hour / 5-Minute Targets */}
+                {items.map((item, i) => {
+                  const angle = (i / items.length) * 2 * Math.PI - Math.PI / 2;
+                  const left = DIAL_CENTER + LABEL_RADIUS * Math.cos(angle) - ITEM_SIZE / 2;
+                  const top = DIAL_CENTER + LABEL_RADIUS * Math.sin(angle) - ITEM_SIZE / 2;
+                  const isSelected = item.val === selectedVal;
+
+                  return (
+                    <button
+                      key={item.val}
+                      type="button"
+                      data-val={item.val}
+                      aria-label={item.aria}
+                      aria-pressed={isSelected}
+                      disabled={item.disabled}
+                      tabIndex={item.val === tabVal ? 0 : -1}
+                      onClick={() =>
+                        mode === 'hour' ? selectHour(item.val) : selectMinute(item.val)
+                      }
+                      style={{ left, top, width: ITEM_SIZE, height: ITEM_SIZE }}
+                      className={`absolute rounded-full text-xs tabular-nums flex items-center justify-center transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[var(--accent)] text-white font-bold'
+                          : item.disabled
+                          ? 'text-[var(--faint)] opacity-35 cursor-not-allowed'
+                          : 'text-[var(--ink)] font-medium hover:bg-[var(--surface)] hover:shadow-xs'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* One-Click Quick Presets */}
+              <div className="grid grid-cols-4 gap-1.5 pt-1">
+                {QUICK_PRESETS.map((preset) => {
+                  const disabledPreset = toMinutes(preset.value) < minMinutes;
+                  const activePreset = value === preset.value;
+                  return (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      disabled={disabledPreset}
+                      onClick={() => applyPreset(preset.value)}
+                      className={`py-1.5 px-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed whitespace-nowrap ${
+                        activePreset
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/40'
+                          : 'bg-[var(--canvas)] text-[var(--muted)] border-[var(--line)] hover:text-[var(--ink)] hover:border-[var(--line-strong)]'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Footer Actions */}
+              <div className="pt-2.5 border-t border-[var(--line)] flex items-center justify-between gap-2">
+                {clearable ? (
+                  <button
+                    type="button"
+                    disabled={!hasValue}
+                    onClick={clear}
+                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--canvas)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Clear
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <button
+                  type="button"
+                  onClick={() => closePopover(true)}
+                  className="px-4 py-1.5 rounded-lg text-xs font-bold bg-[var(--accent)] text-white hover:brightness-95 transition-all cursor-pointer"
+                >
+                  Done
                 </button>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => closePopover(true)}
-              className="px-3 py-1 rounded-lg text-xs font-semibold bg-[var(--accent)] text-white hover:opacity-90 transition-opacity"
-            >
-              Done
-            </button>
-          </div>
-        </div>
-      , document.body) : null}
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
 
       {error ? (
         <p id={noteId} role="status" className="mt-1 text-xs text-[var(--amber)]">

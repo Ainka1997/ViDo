@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { X, CheckSquare, Plus, AlertCircle } from 'lucide-react';
 import { getTeamRepository } from './teamRepository';
 import { TeamMember, TeamMilestone, TeamTask, TeamTaskPriority } from './types';
-import { Button } from '../../components/ui';
+import { Button, DatePicker, Select } from '../../components/ui';
 
 export interface TeamTaskCreateModalProps {
   isOpen: boolean;
@@ -151,73 +151,64 @@ export const TeamTaskCreateModal: React.FC<TeamTaskCreateModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="task-deadline" className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
-                Target Deadline
-              </label>
-              <input
+              <DatePicker
                 id="task-deadline"
-                type="date"
+                label="Target Deadline"
                 value={deadline}
-                onChange={(e) => setDeadline(e.target.value)}
-                className="w-full px-3.5 py-2 bg-[var(--canvas)] border border-[var(--line)] rounded-xl text-xs text-[var(--ink)] focus:outline-hidden focus:ring-2 focus:ring-[var(--accent)]/30"
+                onChange={setDeadline}
               />
             </div>
 
             <div>
-              <label htmlFor="task-priority" className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
-                Priority
-              </label>
-              <select
+              <Select<TeamTaskPriority>
                 id="task-priority"
+                label="Priority"
+                size="sm"
                 value={priority}
-                onChange={(e) => setPriority(e.target.value as TeamTaskPriority)}
-                className="w-full px-3.5 py-2 bg-[var(--canvas)] border border-[var(--line)] rounded-xl text-xs text-[var(--ink)] focus:outline-hidden focus:ring-2 focus:ring-[var(--accent)]/30"
-              >
-                <option value="high">High Priority</option>
-                <option value="medium">Medium Priority</option>
-                <option value="low">Low Priority</option>
-                <option value="none">No Priority</option>
-              </select>
+                onChange={setPriority}
+                options={[
+                  { value: 'high', label: 'High Priority', dotColor: 'var(--red)' },
+                  { value: 'medium', label: 'Medium Priority', dotColor: 'var(--amber)' },
+                  { value: 'low', label: 'Low Priority', dotColor: 'var(--accent)' },
+                  { value: 'none', label: 'No Priority', dotColor: 'var(--faint)' },
+                ]}
+              />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="task-milestone" className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
-                Associated Milestone
-              </label>
-              <select
+              <Select
                 id="task-milestone"
+                label="Associated Milestone"
+                size="sm"
                 value={milestoneId}
-                onChange={(e) => setMilestoneId(e.target.value)}
-                className="w-full px-3.5 py-2 bg-[var(--canvas)] border border-[var(--line)] rounded-xl text-xs text-[var(--ink)] focus:outline-hidden focus:ring-2 focus:ring-[var(--accent)]/30"
-              >
-                <option value="">No Milestone Phase</option>
-                {milestones.map((m, idx) => (
-                  <option key={m.id} value={m.id}>
-                    Phase {idx + 1}: {m.title}
-                  </option>
-                ))}
-              </select>
+                onChange={setMilestoneId}
+                options={[
+                  { value: '', label: 'No Milestone Phase' },
+                  ...milestones.map((m, idx) => ({
+                    value: m.id,
+                    label: `Phase ${idx + 1}: ${m.title}`,
+                  })),
+                ]}
+              />
             </div>
 
             <div>
-              <label htmlFor="task-assignee" className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
-                Assign Deliverable To
-              </label>
-              <select
+              <Select
                 id="task-assignee"
+                label="Assign Deliverable To"
+                size="sm"
                 value={assigneeId}
-                onChange={(e) => setAssigneeId(e.target.value)}
-                className="w-full px-3.5 py-2 bg-[var(--canvas)] border border-[var(--line)] rounded-xl text-xs text-[var(--ink)] focus:outline-hidden focus:ring-2 focus:ring-[var(--accent)]/30"
-              >
-                <option value="">Unassigned (Open Backlog)</option>
-                {members.map((member) => (
-                  <option key={member.userId} value={member.userId}>
-                    {member.name} ({member.email})
-                  </option>
-                ))}
-              </select>
+                onChange={setAssigneeId}
+                options={[
+                  { value: '', label: 'Unassigned (Open Backlog)' },
+                  ...members.map((member) => ({
+                    value: member.userId,
+                    label: member.name,
+                  })),
+                ]}
+              />
             </div>
           </div>
 

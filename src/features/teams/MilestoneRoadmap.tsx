@@ -1,88 +1,141 @@
 import React, { useState } from 'react';
 import { Flag, CheckCircle2, Circle, Clock, Plus, UserPlus, Users, ShieldCheck } from 'lucide-react';
 import { Team, TeamMilestone, MilestoneStatus, UserProfile } from './types';
-import { Button } from '../../components/ui';
+import { Button, DatePicker } from '../../components/ui';
 
 export interface TeamHeaderProps {
   team: Team;
   currentUser: UserProfile;
+  teams?: Team[];
+  onSwitchTeam?: (teamId: string) => void;
+  onCreateTaskClick?: () => void;
   onInviteClick?: () => void;
+  footer?: React.ReactNode;
 }
 
 export const TeamHeader: React.FC<TeamHeaderProps> = ({
   team,
   currentUser,
+  teams = [],
+  onSwitchTeam,
+  onCreateTaskClick,
   onInviteClick,
+  footer,
 }) => {
   const isLead = team.leadId === currentUser.id;
+  const showSwitcher = Boolean(onSwitchTeam) && teams.length > 1;
 
   return (
-    <div className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-6 shadow-xs">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <h2 className="text-2xl font-bold tracking-tight text-[var(--ink)]">
+    <header className="bg-[var(--surface)] border-b border-[var(--line)]">
+      <div className="px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        {/* Left: Team Identity + Inline Switcher + Section Tabs */}
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2 min-w-0" title={team.description || undefined}>
+            <Users className="w-4 h-4 text-[var(--accent)] shrink-0" />
+            <h2 className="font-display text-base sm:text-lg font-bold tracking-[-0.02em] text-[var(--ink)] truncate">
               {team.name}
             </h2>
             {isLead ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">
-                <ShieldCheck className="w-3 h-3" /> Team Lead
+              <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--accent)] bg-[var(--accent-soft)] px-1.5 py-0.5 rounded-md shrink-0">
+                <ShieldCheck className="w-2.5 h-2.5" /> Team Lead
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-500/20">
+              <span className="inline-flex items-center text-[10px] font-mono font-semibold uppercase tracking-wider text-[var(--muted)] bg-[var(--rail)] px-1.5 py-0.5 rounded-md shrink-0">
                 Member
               </span>
             )}
+            {showSwitcher && (
+              <label className="inline-flex items-center text-xs text-[var(--muted)] shrink-0">
+                <span className="sr-only">Switch team</span>
+                <select
+                  aria-label="Switch team"
+                  value={team.id}
+                  onChange={(e) => onSwitchTeam?.(e.target.value)}
+                  className="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-[var(--canvas)] border border-[var(--line)] text-[var(--ink)] hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] cursor-pointer"
+                >
+                  {teams.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
-          {team.description && (
-            <p className="text-xs text-[var(--muted)] mt-1.5 max-w-2xl">
-              {team.description}
-            </p>
+
+          {footer ? (
+            <div className="flex items-center gap-1 sm:pl-3 sm:border-l border-[var(--line)]">
+              {footer}
+            </div>
+          ) : (
+            team.description && (
+              <p className="text-xs text-[var(--muted)] truncate max-w-md">
+                {team.description}
+              </p>
+            )
           )}
         </div>
 
-        {/* Action Button: Invite Member (Visible to Lead) */}
-        {isLead && onInviteClick && (
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={onInviteClick}
-            className="self-start md:self-auto gap-1.5 shadow-xs"
+        {/* Right: Compact Roster + Lead Actions */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div
+            className="hidden md:flex items-center gap-1.5 pr-2.5 border-r border-[var(--line)]"
+            title={`Lead: ${team.leadEmail}`}
           >
-            <UserPlus className="w-3.5 h-3.5" />
-            <span>Invite Member</span>
-          </Button>
-        )}
-      </div>
-
-      {/* Roster & Members Info */}
-      <div className="mt-5 pt-4 border-t border-[var(--line)] flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2">
-          <span className="text-[var(--muted)] font-medium flex items-center gap-1.5">
-            <Users className="w-3.5 h-3.5" /> Roster ({team.members.length}):
-          </span>
-          <div className="flex items-center -space-x-1.5">
-            {team.members.map((member) => (
-              <div
-                key={member.userId}
-                title={`${member.name} (${member.email}) - ${member.role}`}
-                className="w-7 h-7 rounded-full bg-[var(--canvas)] border border-[var(--line)] text-[var(--ink)] font-bold text-[10px] flex items-center justify-center uppercase shadow-2xs"
-              >
-                {member.name
-                  .split(' ')
-                  .map((n) => n[0])
-                  .join('')
-                  .slice(0, 2)}
-              </div>
-            ))}
+            <div className="flex items-center -space-x-1.5">
+              {team.members.slice(0, 4).map((member) => (
+                <div
+                  key={member.userId}
+                  title={`${member.name} (${member.role})`}
+                  className="w-6 h-6 rounded-full bg-[var(--rail)] border-2 border-[var(--surface)] text-[var(--ink)] font-bold text-[9px] flex items-center justify-center uppercase"
+                >
+                  {member.name
+                    .split(' ')
+                    .map((n) => n[0])
+                    .join('')
+                    .slice(0, 2)}
+                </div>
+              ))}
+              {team.members.length > 4 && (
+                <div className="w-6 h-6 rounded-full bg-[var(--canvas)] border-2 border-[var(--surface)] text-[var(--muted)] font-mono font-bold text-[9px] flex items-center justify-center">
+                  +{team.members.length - 4}
+                </div>
+              )}
+            </div>
+            <span className="text-[11px] text-[var(--muted)] tabular-nums">
+              {team.members.length} {team.members.length === 1 ? 'member' : 'members'}
+            </span>
           </div>
-        </div>
 
-        <div className="text-[11px] text-[var(--muted)] font-mono">
-          Lead: <span className="text-[var(--ink)] font-medium">{team.leadEmail}</span>
+          {isLead && (onCreateTaskClick || onInviteClick) && (
+            <div className="flex items-center gap-1.5">
+              {onInviteClick && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={onInviteClick}
+                  className="gap-1 px-2.5 py-1 text-xs"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Invite Member</span>
+                </Button>
+              )}
+              {onCreateTaskClick && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={onCreateTaskClick}
+                  className="gap-1 px-2.5 py-1 text-xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Create Task</span>
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       </div>
-    </div>
+    </header>
   );
 };
 
@@ -129,20 +182,20 @@ export const MilestoneRoadmap: React.FC<MilestoneRoadmapProps> = ({
     switch (status) {
       case 'completed':
         return (
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[var(--green)] bg-[var(--green-soft)] border border-[var(--green)]/25 px-2 py-0.5 rounded-full">
             <CheckCircle2 className="w-3 h-3" /> Completed
           </span>
         );
       case 'active':
         return (
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-600 dark:text-sky-400 bg-sky-500/10 border border-sky-500/20 px-2 py-0.5 rounded-full">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[var(--accent)] bg-[var(--accent-soft)] border border-[var(--accent)]/25 px-2 py-0.5 rounded-full">
             <Clock className="w-3 h-3" /> Active Phase
           </span>
         );
       case 'upcoming':
       default:
         return (
-          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 bg-slate-500/10 border border-slate-500/20 px-2 py-0.5 rounded-full">
+          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[var(--muted)] bg-[var(--rail)] border border-[var(--line)] px-2 py-0.5 rounded-full">
             <Circle className="w-3 h-3" /> Upcoming
           </span>
         );
@@ -150,15 +203,15 @@ export const MilestoneRoadmap: React.FC<MilestoneRoadmapProps> = ({
   };
 
   return (
-    <div className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-6 shadow-xs">
-      <div className="flex items-center justify-between pb-4 border-b border-[var(--line)]">
+    <section className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3 pb-4 border-b border-[var(--line)]">
         <div>
-          <h3 className="text-sm font-bold uppercase tracking-wider text-[var(--ink)] flex items-center gap-2">
+          <h3 className="font-display text-lg font-bold tracking-[-0.015em] text-[var(--ink)] flex items-center gap-2">
             <Flag className="w-4 h-4 text-[var(--accent)]" />
             <span>Phased Milestone Roadmap</span>
           </h3>
-          <p className="text-xs text-[var(--muted)] mt-0.5">
-            Sequential project goals and release milestones
+          <p className="text-sm text-[var(--muted)] mt-0.5">
+            Sequential project phases — select any phase to jump to its deliverables.
           </p>
         </div>
 
@@ -176,7 +229,7 @@ export const MilestoneRoadmap: React.FC<MilestoneRoadmapProps> = ({
 
           {isLead && onAddMilestone && !isAdding && (
             <Button
-              variant="secondary"
+              variant="primary"
               size="sm"
               onClick={() => setIsAdding(true)}
               className="gap-1.5 text-xs"
@@ -192,12 +245,14 @@ export const MilestoneRoadmap: React.FC<MilestoneRoadmapProps> = ({
       {isAdding && (
         <form
           onSubmit={handleAddSubmit}
-          className="mt-4 p-4 rounded-xl bg-[var(--canvas)] border border-[var(--line)] space-y-3 animate-in fade-in duration-150"
+          className="p-5 rounded-xl bg-[var(--surface)] border border-[var(--line)] space-y-4 animate-in fade-in duration-150"
         >
-          <div className="text-xs font-bold text-[var(--ink)]">Add Project Milestone Phase</div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="font-display text-sm font-bold text-[var(--ink)]">
+            Add Project Milestone Phase
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="milestone-title" className="block text-[11px] font-semibold text-[var(--muted)] mb-1">
+              <label htmlFor="milestone-title" className="block text-xs font-semibold text-[var(--muted)] mb-1.5">
                 Milestone Title
               </label>
               <input
@@ -206,20 +261,16 @@ export const MilestoneRoadmap: React.FC<MilestoneRoadmapProps> = ({
                 placeholder="e.g., Phase 3: Launch Readiness"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                className="w-full px-3 py-2 bg-[var(--surface)] border border-[var(--line)] rounded-lg text-xs text-[var(--ink)] focus:outline-hidden focus:ring-2 focus:ring-[var(--accent)]/30"
+                className="w-full px-3 py-2 bg-[var(--canvas)] border border-[var(--line)] rounded-lg text-sm text-[var(--ink)] placeholder-[var(--faint)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
                 autoFocus
               />
             </div>
             <div>
-              <label htmlFor="milestone-date" className="block text-[11px] font-semibold text-[var(--muted)] mb-1">
-                Target Delivery Date
-              </label>
-              <input
+              <DatePicker
                 id="milestone-date"
-                type="date"
+                label="Target Delivery Date"
                 value={newTargetDate}
-                onChange={(e) => setNewTargetDate(e.target.value)}
-                className="w-full px-3 py-2 bg-[var(--surface)] border border-[var(--line)] rounded-lg text-xs text-[var(--ink)] focus:outline-hidden focus:ring-2 focus:ring-[var(--accent)]/30"
+                onChange={setNewTargetDate}
               />
             </div>
           </div>
@@ -245,15 +296,21 @@ export const MilestoneRoadmap: React.FC<MilestoneRoadmapProps> = ({
         </form>
       )}
 
-      {/* Milestone Cards Horizontal Grid */}
-      <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-3">
+      {/* Milestone Cards Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {sortedMilestones.length === 0 ? (
-          <div className="col-span-3 text-center py-6 text-xs text-[var(--muted)] italic">
+          <div className="col-span-3 text-center py-12 text-sm text-[var(--faint)] italic border border-dashed border-[var(--line)] rounded-xl">
             No milestones configured yet.
           </div>
         ) : (
           sortedMilestones.map((milestone, idx) => {
             const isSelected = selectedMilestoneId === milestone.id;
+            const statusAccent =
+              milestone.status === 'completed'
+                ? 'border-t-[var(--green)]'
+                : milestone.status === 'active'
+                  ? 'border-t-[var(--accent)]'
+                  : 'border-t-[var(--line-strong)]';
             return (
               <div
                 key={milestone.id}
@@ -265,24 +322,24 @@ export const MilestoneRoadmap: React.FC<MilestoneRoadmapProps> = ({
                     onSelectMilestone?.(isSelected ? null : milestone.id);
                   }
                 }}
-                className={`p-4 rounded-xl border text-left transition-all cursor-pointer select-none ${
+                className={`p-5 rounded-xl bg-[var(--surface)] border border-[var(--line)] border-t-2 ${statusAccent} text-left transition-colors cursor-pointer select-none ${
                   isSelected
-                    ? 'bg-[var(--accent)]/5 border-[var(--accent)] shadow-xs ring-1 ring-[var(--accent)]'
-                    : 'bg-[var(--canvas)] border-[var(--line)] hover:border-[var(--ink)]/30'
+                    ? 'ring-1 ring-[var(--accent)] border-[var(--accent)]'
+                    : 'hover:border-[var(--line-strong)]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--muted)]">
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--faint)]">
                     Phase {idx + 1}
                   </span>
                   {getStatusBadge(milestone.status)}
                 </div>
 
-                <div className="text-xs font-bold text-[var(--ink)] line-clamp-1">
+                <div className="font-display text-sm font-bold text-[var(--ink)] leading-snug line-clamp-2">
                   {milestone.title}
                 </div>
 
-                <div className="mt-2 flex items-center justify-between text-[11px] text-[var(--muted)]">
+                <div className="mt-3 flex items-center justify-between text-xs text-[var(--muted)] tabular-nums">
                   <span>Target: {milestone.targetDate}</span>
                   {isSelected && (
                     <span className="text-[10px] font-bold text-[var(--accent)]">
@@ -294,16 +351,16 @@ export const MilestoneRoadmap: React.FC<MilestoneRoadmapProps> = ({
                 {/* Lead Status Toggle Actions */}
                 {isLead && onUpdateMilestoneStatus && (
                   <div
-                    className="mt-3 pt-2.5 border-t border-[var(--line)]/60 flex items-center justify-between gap-1"
+                    className="mt-4 pt-3 border-t border-[var(--line)] flex items-center justify-between gap-1"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <span className="text-[10px] text-[var(--muted)]">Status:</span>
+                    <span className="text-[10px] text-[var(--faint)] font-medium">Status</span>
                     <div className="flex items-center gap-1">
                       {milestone.status !== 'active' && (
                         <button
                           type="button"
                           onClick={() => onUpdateMilestoneStatus(milestone.id, 'active')}
-                          className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 cursor-pointer"
+                          className="px-2 py-0.5 rounded text-[10px] font-semibold bg-[var(--accent-soft)] text-[var(--accent)] hover:brightness-95 cursor-pointer"
                         >
                           Set Active
                         </button>
@@ -312,7 +369,7 @@ export const MilestoneRoadmap: React.FC<MilestoneRoadmapProps> = ({
                         <button
                           type="button"
                           onClick={() => onUpdateMilestoneStatus(milestone.id, 'completed')}
-                          className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                          className="px-2 py-0.5 rounded text-[10px] font-semibold bg-[var(--green-soft)] text-[var(--green)] hover:brightness-95 cursor-pointer"
                         >
                           Mark Complete
                         </button>
@@ -325,6 +382,6 @@ export const MilestoneRoadmap: React.FC<MilestoneRoadmapProps> = ({
           })
         )}
       </div>
-    </div>
+    </section>
   );
 };

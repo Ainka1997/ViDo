@@ -122,6 +122,18 @@ export class NestJsTeamRepository implements TeamRepository {
     };
   }
 
+  async deleteTeam(teamId: string): Promise<void> {
+    const headers = await this.getHeaders();
+    const res = await fetch(`${this.baseUrl}/api/teams/${encodeURIComponent(teamId)}`, {
+      method: 'DELETE',
+      headers,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Failed to delete team: ${res.statusText}`);
+    }
+  }
+
   async removeMember(_teamId: string, _memberId: string): Promise<void> {
     // Optional member removal
   }

@@ -104,10 +104,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const daily = period === 'week' ? getWeekDays(cursor) : [];
 
   return (
-    <div className="p-6 sm:p-8 max-w-6xl mx-auto space-y-5">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-[var(--ink)]">Completion Analytics</h2>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--ink)]">Completion Analytics</h1>
           <p className="text-sm text-[var(--muted)] mt-1">
             Weekly completion, personal targets, and cumulative monthly goal tracking.
           </p>
@@ -177,7 +177,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 {period === 'week' ? 'Weekly task completion' : 'Monthly goal progress'}
               </p>
               {reached && (
-                <span className="text-xs font-bold uppercase px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 border border-emerald-500/30">
+                <span className="text-xs font-bold uppercase px-2.5 py-0.5 rounded-full bg-[var(--green-soft)] text-[var(--green)] border border-[var(--green)]/30">
                   Target reached
                 </span>
               )}
@@ -215,7 +215,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             </div>
             <p className="text-xs text-[var(--faint)] mt-1">
               {mode === 'live'
-                ? 'Saved to Firestore for this account.'
+                ? 'Saved to your account.'
                 : 'Saved in this browser for the demo.'}
             </p>
           </div>
@@ -268,34 +268,36 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           <p className="text-[11px] text-[var(--muted)] mt-0.5">
             Tasks scheduled on each day of the selected week.
           </p>
-          <div className="grid grid-cols-7 gap-2 mt-4">
-            {daily.map((day) => {
-              const dayTasks = tasks.filter(
-                (task) => !task.isArchived && task.dueDate === day
-              );
-              const completed = dayTasks.filter(
-                (task) => task.state === 'completed'
-              ).length;
-              return (
-                <div key={day} className="text-center">
-                  <p className="text-xs font-bold uppercase text-[var(--muted)]">
-                    {weekdayLabel(day)}
-                  </p>
-                  <div
-                    className="mt-2 mx-auto w-8 rounded-t-md bg-[var(--accent)]/25 flex items-end justify-center"
-                    style={{ height: `${Math.max(8, dayTasks.length * 14)}px` }}
-                    aria-label={`${dayTasks.length} tasks on ${day}`}
-                  >
-                    <span className="text-xs font-bold text-[var(--ink)] pb-0.5">
-                      {dayTasks.length}
-                    </span>
+          <div className="overflow-x-auto pb-1">
+            <div className="grid grid-cols-7 gap-2 mt-4 min-w-[420px]">
+              {daily.map((day) => {
+                const dayTasks = tasks.filter(
+                  (task) => !task.isArchived && task.dueDate === day
+                );
+                const completed = dayTasks.filter(
+                  (task) => task.state === 'completed'
+                ).length;
+                return (
+                  <div key={day} className="text-center">
+                    <p className="text-xs font-bold uppercase text-[var(--muted)]">
+                      {weekdayLabel(day)}
+                    </p>
+                    <div
+                      className="mt-2 mx-auto w-8 rounded-t-md bg-[var(--accent-soft)] border border-[var(--accent)]/25 flex items-end justify-center"
+                      style={{ height: `${Math.max(20, dayTasks.length * 16)}px` }}
+                      aria-label={`${dayTasks.length} tasks on ${day}`}
+                    >
+                      <span className="text-xs font-bold text-[var(--accent)] tabular-nums pb-0.5">
+                        {dayTasks.length}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[var(--green)] mt-1 font-semibold tabular-nums">
+                      {completed} done
+                    </p>
                   </div>
-                  <p className="text-xs text-emerald-600 mt-1 font-semibold">
-                    {completed} done
-                  </p>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </section>
       ) : (
@@ -308,15 +310,15 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </p>
           <div className="mt-4 space-y-3">
             {month.weeks.map((item, index) => (
-              <div key={item.start} className="grid grid-cols-[110px_1fr_70px] gap-3 items-center">
-                <span className="text-xs font-mono text-[var(--muted)] truncate">
+              <div key={item.start} className="grid grid-cols-[96px_1fr_auto] sm:grid-cols-[115px_1fr_135px] gap-3 items-center">
+                <span className="text-xs tabular-nums text-[var(--muted)] truncate">
                   {item.label}
                 </span>
                 <ProgressBar
                   label={`Week ${index + 1} completion`}
                   value={item.completionPercentage}
                 />
-                <span className="text-xs font-mono text-[var(--ink)] text-right">
+                <span className="text-xs tabular-nums text-[var(--ink)] text-right whitespace-nowrap">
                   {item.completed}/{item.planned} · {month.cumulativeCompleted[index]} total
                 </span>
               </div>

@@ -78,4 +78,28 @@ export class TeamsService {
 
     return team;
   }
+
+  async deleteTeam(teamId: string, user: AuthenticatedUser) {
+    const team = await this.prisma.team.findUnique({
+      where: { id: teamId },
+      select: { id: true, leadId: true },
+    });
+
+    if (!team) {
+      throw new NotFoundException('Team workspace not found');
+    }
+
+    if (team.leadId !== user.uid) {
+      throw new ForbiddenException('Only the team lead can delete this team workspace');
+    }
+
+    await this.prisma.team.delete({ where: { id: teamId } });
+
+    this.events.broadcast({
+      type: 'team.deleted',
+      payload: { id: teamId },
+    });
+
+    return { id: teamId, deleted: true };
+  }
 }

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Delete, Param, Body, UseGuards } from '@nestjs/common';
 import { TeamsService } from './teams.service';
 import { FirebaseAuthGuard } from '../auth/auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -25,5 +25,10 @@ export class TeamsController {
     @CurrentUser() user: AuthenticatedUser
   ) {
     return this.teamsService.createTeam(body.name, body.description || '', user);
+  }
+
+  @Delete(':id')
+  async deleteTeam(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.teamsService.deleteTeam(id, user);
   }
 }

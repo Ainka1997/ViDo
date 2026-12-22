@@ -1,94 +1,133 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { WorkspaceTopBar } from './WorkspaceTopBar';
+import { setTeamRepository } from '../teams/teamRepository';
+import { MockTeamRepository } from '../teams/MockTeamRepository';
 
 describe('WorkspaceTopBar', () => {
-  it('renders workspace label, search placeholder, and preview badge', () => {
-    const handleFocus = vi.fn();
+  beforeEach(() => {
+    localStorage.clear();
+    setTeamRepository(new MockTeamRepository());
+  });
+
+  it('renders breadcrumb, live search, filter, and New Task button', () => {
+    const onSearchChange = vi.fn();
+    const onNewTaskClick = vi.fn();
+
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/preview/today']}>
         <WorkspaceTopBar
-          onSearchFocus={handleFocus}
+          isPreview
+          basePath="/preview"
+          user={{ id: 'demo-user-uid', name: 'Demo User', email: 'demo@vido.app' }}
+          searchQuery=""
+          onSearchChange={onSearchChange}
+          onNewTaskClick={onNewTaskClick}
         />
       </MemoryRouter>
     );
 
-    expect(screen.getByText('Workspace')).toBeInTheDocument();
-    expect(screen.getByText('Interactive Preview')).toBeInTheDocument();
-    expect(screen.getByText('Demo User')).toBeInTheDocument();
-    expect(screen.getByText('Personal Workspace')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: /breadcrumb/i })).toHaveTextContent('Today');
+    const search = screen.getByRole('searchbox', { name: /search tasks/i });
+    fireEvent.change(search, { target: { value: 'budget' } });
+    expect(onSearchChange).toHaveBeenCalledWith('budget');
 
-    const searchInput = screen.getByLabelText(/search tasks/i);
-    fireEvent.focus(searchInput);
-    expect(handleFocus).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: /new task/i }));
+    expect(onNewTaskClick).toHaveBeenCalledTimes(1);
   });
 
-  it('renders notification bell with pending team invitations and allows responding', () => {
-    const handleRespond = vi.fn().mockResolvedValue(undefined);
-    const mockInvites = [
-      {
-        id: 'invite-topbar-1',
-        teamId: 'team-topbar',
-        teamName: 'Beta Launch',
-        inviterId: 'lead-1',
-        inviterName: 'Sarah Chen',
-        inviterEmail: 'sarah@vido.app',
-        inviteeEmail: 'alex@vido.app',
-        status: 'pending' as const,
-        createdAt: '2026-11-18T10:00:00Z',
-      },
-    ];
+  it('opens priority filter menu and selects a priority option', () => {
+    const onPriorityFilterChange = vi.fn();
 
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/preview']}>
         <WorkspaceTopBar
-          invitations={mockInvites}
-          onRespondInvitation={handleRespond}
+          isPreview
+          basePath="/preview"
+          priorityFilter="all"
+          onPriorityFilterChange={onPriorityFilterChange}
         />
       </MemoryRouter>
     );
 
-    expect(screen.getByRole('button', { name: /notifications: 1 pending/i })).toBeInTheDocument();
-    expect(screen.getByTestId('notification-badge')).toHaveTextContent('1');
-
-    fireEvent.click(screen.getByRole('button', { name: /notifications: 1 pending/i }));
-    expect(screen.getByText('Beta Launch')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /filter by priority/i }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /high priority/i }));
+    expect(onPriorityFilterChange).toHaveBeenCalledWith('high');
   });
 
-  it('renders current date dynamically in top bar badge', () => {
+  it('shows team breadcrumb when inside a team route', () => {
     render(
-      <MemoryRouter>
-        <WorkspaceTopBar />
+      <MemoryRouter initialEntries={['/preview/team/team-alpha-launch']}>
+        <WorkspaceTopBar
+          isPreview
+          basePath="/preview"
+          teams={[
+            {
+              id: 'team-alpha-launch',
+              name: 'Alpha Launch',
+              description: 'Launch team',
+              leadId: 'lead-1',
+              leadEmail: 'lead@vido.app',
+              members: [],
+              createdAt: '2026-11-01T00:00:00Z',
+            },
+          ]}
+        />
       </MemoryRouter>
     );
 
-    const dateBadge = screen.getByTestId('topbar-date');
-    expect(dateBadge).toBeInTheDocument();
-    expect(dateBadge.textContent).not.toBe('');
+    const breadcrumb = screen.getByRole('navigation', { name: /breadcrumb/i });
+    expect(breadcrumb).toHaveTextContent('Teams');
+    expect(breadcrumb).toHaveTextContent('Alpha Launch');
   });
 
-  it('renders custom currentDate prop when provided', () => {
+  it('renders settings breadcrumb and notification bell', () => {
     render(
-      <MemoryRouter>
-        <WorkspaceTopBar currentDate="Friday, 25 Dec 2026" />
+      <MemoryRouter initialEntries={['/preview/settings']}>
+        <WorkspaceTopBar
+          isPreview
+          isSettings
+          basePath="/preview"
+          invitations={[]}
+        />
       </MemoryRouter>
     );
 
-    expect(screen.getByText('Friday, 25 Dec 2026')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: /breadcrumb/i })).toHaveTextContent('Settings');
+    expect(screen.getByRole('button', { name: /notifications: 0 pending invitations/i })).toBeInTheDocument();
   });
 
-  it('changes top bar layout and breadcrumbs when on the settings page', () => {
+  it('clears search when Clear search button is clicked', () => {
+    const onSearchChange = vi.fn();
     render(
-      <MemoryRouter initialEntries={['/workspace/settings']}>
-        <WorkspaceTopBar basePath="/workspace" isSettings={true} />
+      <MemoryRouter initialEntries={['/preview']}>
+        <WorkspaceTopBar
+          isPreview
+          basePath="/preview"
+          searchQuery="groceries"
+          onSearchChange={onSearchChange}
+        />
       </MemoryRouter>
     );
 
-    expect(screen.getByText('Settings')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /back to dashboard/i })).toBeInTheDocument();
-    expect(screen.getByText('Preferences & Customization')).toBeInTheDocument();
-    expect(screen.queryByLabelText(/search tasks/i)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/filter tasks/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /clear search/i }));
+    expect(onSearchChange).toHaveBeenCalledWith('');
+  });
+
+  it('shows mobile menu button and triggers callback', () => {
+    const onOpenMobileMenu = vi.fn();
+    render(
+      <MemoryRouter initialEntries={['/preview']}>
+        <WorkspaceTopBar
+          isPreview
+          basePath="/preview"
+          onOpenMobileMenu={onOpenMobileMenu}
+        />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /open navigation menu/i }));
+    expect(onOpenMobileMenu).toHaveBeenCalledTimes(1);
   });
 });

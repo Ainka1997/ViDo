@@ -303,9 +303,9 @@ export const DatePicker: React.FC<DatePickerProps> = ({
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
         onClick={() => (open ? closePopover(false) : openPopover())}
-        className={`w-full flex items-center justify-between gap-2 px-3.5 py-2 text-sm text-left bg-[var(--surface)] border rounded-lg transition-colors hover:bg-[var(--canvas)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 disabled:opacity-50 disabled:cursor-not-allowed ${
+        className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-sm text-left bg-[var(--surface)] border rounded-lg transition-colors hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
           error ? 'border-[var(--amber)]' : 'border-[var(--line)]'
-        } ${value ? 'text-[var(--ink)]' : 'text-[var(--faint)]'}`}
+        } ${value ? 'text-[var(--ink)] font-medium tabular-nums' : 'text-[var(--faint)]'}`}
       >
         <span>{value ? shortLabel(value) : 'Select a date'}</span>
         <Calendar className="w-4 h-4 text-[var(--muted)] shrink-0" aria-hidden="true" />
@@ -319,19 +319,19 @@ export const DatePicker: React.FC<DatePickerProps> = ({
           tabIndex={-1}
           onKeyDown={handlePopoverKeyDown}
           style={{ position: 'fixed', top: (coords?.top ?? 0), left: (coords?.left ?? 0), zIndex: 1000 }}
-          className="w-[18.5rem] p-3 bg-[var(--surface)] border border-[var(--line)] rounded-xl shadow-lg"
+          className="w-[18.5rem] p-4 bg-[var(--surface)] border border-[var(--line-strong)] rounded-2xl shadow-2xl"
         >
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center justify-between mb-3">
             <button
               type="button"
               aria-label="Previous month"
               disabled={prevDisabled}
               onClick={() => goMonth(-1)}
-              className="p-1.5 rounded-lg text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--canvas)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+              className="p-1.5 rounded-lg text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--canvas)] transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"
             >
               <ChevronLeft className="w-4 h-4" aria-hidden="true" />
             </button>
-            <div id={headingId} aria-live="polite" className="text-sm font-semibold text-[var(--ink)]">
+            <div id={headingId} aria-live="polite" className="font-display text-sm font-bold text-[var(--ink)]">
               {monthLabel(view.year, view.month)}
             </div>
             <button
@@ -339,7 +339,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
               aria-label="Next month"
               disabled={nextDisabled}
               onClick={() => goMonth(1)}
-              className="p-1.5 rounded-lg text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--canvas)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+              className="p-1.5 rounded-lg text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--canvas)] transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"
             >
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -382,13 +382,13 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                         disabled={isDisabled}
                         tabIndex={date === focusDate ? 0 : -1}
                         onClick={() => select(date)}
-                        className={`w-9 h-9 text-sm rounded-lg transition-colors ${
+                        className={`w-9 h-9 text-sm tabular-nums rounded-lg transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-[var(--accent)] text-white font-semibold'
+                            ? 'bg-[var(--accent)] text-white font-bold'
                             : isDisabled
-                              ? 'text-[var(--faint)] opacity-50 cursor-not-allowed'
+                              ? 'text-[var(--faint)] opacity-40 cursor-not-allowed'
                               : `text-[var(--ink)] hover:bg-[var(--canvas)] ${
-                                  isToday ? 'ring-1 ring-[var(--accent)] font-semibold' : ''
+                                  isToday ? 'ring-1 ring-[var(--accent)] text-[var(--accent)] font-semibold' : ''
                                 }`
                         }`}
                       >
@@ -399,6 +399,37 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                 })}
               </div>
             ))}
+          </div>
+
+          <div className="mt-3 pt-2.5 border-t border-[var(--line)] flex items-center justify-between gap-2">
+            <button
+              type="button"
+              disabled={(!!min && todayStr < min) || (!!max && todayStr > max)}
+              onClick={() => select(todayStr)}
+              className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Today
+            </button>
+            {value && !required ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onChange('');
+                  closePopover(true);
+                }}
+                className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--canvas)] transition-colors cursor-pointer"
+              >
+                Clear
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => closePopover(true)}
+                className="px-3 py-1 rounded-lg text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--canvas)] transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            )}
           </div>
         </div>
       , document.body) : null}

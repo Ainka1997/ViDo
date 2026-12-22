@@ -149,6 +149,31 @@ describe('TimePicker', () => {
     window.removeEventListener('keydown', outer);
   });
 
+  it('applies one-click quick presets and respects minTime', () => {
+    render(<Harness minTime="12:30" />);
+    openPicker();
+
+    expect(btn('9 AM')).toBeDisabled();
+    expect(btn('12 PM')).toBeDisabled();
+    expect(btn('5 PM')).toBeEnabled();
+
+    fireEvent.click(btn('5 PM'));
+    expect(screen.getByTestId('value')).toHaveTextContent('17:00');
+  });
+
+  it('nudges selected minutes by 1m using Previous/Next minute buttons', () => {
+    render(<Harness initial="14:30" />);
+    openPicker();
+    fireEvent.click(btn('Minute'));
+
+    fireEvent.click(btn('Next minute'));
+    expect(screen.getByTestId('value')).toHaveTextContent('14:31');
+
+    fireEvent.click(btn('Previous minute'));
+    fireEvent.click(btn('Previous minute'));
+    expect(screen.getByTestId('value')).toHaveTextContent('14:29');
+  });
+
   it('renders a calm error message and flags the trigger as invalid', () => {
     render(
       <TimePicker

@@ -85,7 +85,7 @@ describe('MilestoneRoadmap & TeamHeader', () => {
       expect(screen.getByRole('heading', { name: /alpha launch project/i })).toBeInTheDocument();
       expect(screen.getByText(/delivering the public release by q4/i)).toBeInTheDocument();
       expect(screen.getByText(/team lead/i)).toBeInTheDocument();
-      expect(screen.getByText(/roster \(2\):/i)).toBeInTheDocument();
+      expect(screen.getByText(/2 members/i)).toBeInTheDocument();
 
       const inviteBtn = screen.getByRole('button', { name: /invite member/i });
       fireEvent.click(inviteBtn);
@@ -157,7 +157,8 @@ describe('MilestoneRoadmap & TeamHeader', () => {
       const saveBtn = screen.getByRole('button', { name: /save milestone/i });
 
       fireEvent.change(titleInput, { target: { value: 'Phase 4: Security Audit' } });
-      fireEvent.change(dateInput, { target: { value: '2026-12-15' } });
+      fireEvent.click(dateInput);
+      fireEvent.click(screen.getByRole('button', { name: /tuesday, 15 december 2026/i }));
       fireEvent.click(saveBtn);
 
       await waitFor(() => {

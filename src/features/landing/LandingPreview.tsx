@@ -1,151 +1,262 @@
-import React from 'react';
-import { Badge } from '../../components/ui';
-import { CheckCircle2, Clock, AlertCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { Badge, Button } from '../../components/ui';
+import { CheckCircle2, Clock, AlertCircle, Plus, History } from 'lucide-react';
+
+interface DemoItem {
+  id: string;
+  title: string;
+  category: string;
+  dueLabel: string;
+  priority: 'high' | 'medium' | 'low';
+  status: 'active' | 'overdue' | 'completed';
+  description: string;
+  checkpoints: { time: string; note: string }[];
+}
+
+const INITIAL_DEMO_ITEMS: DemoItem[] = [
+  {
+    id: 'd1',
+    title: 'Review Q4 budget allocations',
+    category: 'Work',
+    dueLabel: 'Today 17:00',
+    priority: 'high',
+    status: 'active',
+    description: 'Reconcile engineering and marketing forecasts ahead of Friday leadership review.',
+    checkpoints: [
+      { time: '17 Nov · 09:40', note: 'Exported department spend spreadsheets.' },
+      { time: '17 Nov · 11:15', note: 'Flagged variance in cloud infrastructure line.' },
+    ],
+  },
+  {
+    id: 'd2',
+    title: 'Submit property insurance declaration',
+    category: 'Household',
+    dueLabel: '15 Nov',
+    priority: 'high',
+    status: 'overdue',
+    description: 'Upload updated appraisal PDF and verify automatic renewal coverage.',
+    checkpoints: [{ time: '14 Nov · 18:20', note: 'Waiting on PDF scan from broker.' }],
+  },
+  {
+    id: 'd3',
+    title: 'Vehicle registration renewal',
+    category: 'Personal',
+    dueLabel: 'Completed',
+    priority: 'medium',
+    status: 'completed',
+    description: 'Submitted payment receipt and saved digital certificate.',
+    checkpoints: [{ time: '16 Nov · 14:05', note: 'Confirmed renewal — delivered on time.' }],
+  },
+];
 
 export const LandingPreview: React.FC = () => {
+  const [items, setItems] = useState<DemoItem[]>(INITIAL_DEMO_ITEMS);
+  const [selectedId, setSelectedId] = useState<string>('d1');
+  const [noteInput, setNoteInput] = useState('');
+
+  const selected = items.find((i) => i.id === selectedId) ?? items[0];
+
+  const handleToggle = (id: string) => {
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              status: item.status === 'completed' ? 'active' : 'completed',
+              dueLabel: item.status === 'completed' ? 'Today 17:00' : 'Completed',
+            }
+          : item
+      )
+    );
+  };
+
+  const handleAddNote = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noteInput.trim()) return;
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === selected.id
+          ? {
+              ...item,
+              checkpoints: [
+                ...item.checkpoints,
+                { time: 'Just now', note: noteInput.trim() },
+              ],
+            }
+          : item
+      )
+    );
+    setNoteInput('');
+  };
+
   return (
-    <section id="preview" className="px-6 max-w-6xl mx-auto py-12">
-      <div className="text-center mb-8">
-        <Badge variant="neutral" className="mb-2">
-          Dashboard Overview
-        </Badge>
-        <h2 className="text-2xl sm:text-3xl font-bold text-[var(--ink)]">
-          Designed for clarity. Built without clutter.
-        </h2>
-        <p className="text-sm text-[var(--muted)] mt-1 max-w-xl mx-auto">
-          See how ViDo organizes your responsibilities into calm, section-limited views that keep you focused on what matters next.
-        </p>
+    <section
+      id="preview"
+      aria-label="Interactive Dashboard Overview"
+      className="bg-[var(--rail)] border border-[var(--line)] rounded-2xl overflow-hidden flex flex-col"
+    >
+      {/* Quiet Top Meta Strip */}
+      <div className="px-4 py-2.5 border-b border-[var(--line)] bg-[var(--surface)]/70 flex items-center justify-between text-xs">
+        <span className="font-semibold text-[var(--ink)]">Dashboard Overview</span>
+        <span className="tabular-nums text-[var(--faint)]">17 Nov 2026 · Interactive sample</span>
       </div>
 
-      {/* Desktop Window Frame */}
-      <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl overflow-hidden transition-all">
-        {/* Browser Top Window Chrome */}
-        <div className="bg-[var(--canvas)] border-b border-[var(--line)] px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-red-400 inline-block" />
-            <span className="w-3 h-3 rounded-full bg-amber-400 inline-block" />
-            <span className="w-3 h-3 rounded-full bg-green-400 inline-block" />
-            <span className="ml-2 text-xs font-mono text-[var(--muted)]">vido.app/preview</span>
+      {/* Live 2-Pane Interactive Workbench */}
+      <div className="grid grid-cols-1 sm:grid-cols-12 flex-1 min-h-[380px]">
+        {/* Left Master List */}
+        <div className="sm:col-span-5 border-b sm:border-b-0 sm:border-r border-[var(--line)] divide-y divide-[var(--line)] bg-[var(--canvas)]">
+          {items.map((item) => {
+            const isSelected = item.id === selected.id;
+            const isDone = item.status === 'completed';
+            return (
+              <div
+                key={item.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => setSelectedId(item.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedId(item.id);
+                  }
+                }}
+                className={`p-3.5 flex items-start gap-2.5 cursor-pointer transition-colors ${
+                  isSelected
+                    ? 'bg-[var(--accent-soft)]/80'
+                    : 'hover:bg-[var(--surface)]/80'
+                }`}
+              >
+                <button
+                  type="button"
+                  aria-label={`Toggle ${item.title}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleToggle(item.id);
+                  }}
+                  className="mt-0.5 shrink-0 cursor-pointer"
+                >
+                  {isDone ? (
+                    <CheckCircle2 className="w-4 h-4 text-[var(--green)]" />
+                  ) : item.status === 'overdue' ? (
+                    <AlertCircle className="w-4 h-4 text-[var(--red)]" />
+                  ) : (
+                    <span className="w-4 h-4 rounded-full border-2 border-[var(--line-strong)] block hover:border-[var(--accent)]" />
+                  )}
+                </button>
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={`text-xs font-semibold leading-snug ${
+                      isDone ? 'line-through text-[var(--faint)]' : 'text-[var(--ink)]'
+                    }`}
+                  >
+                    {item.title}
+                  </p>
+                  <p className="text-[11px] text-[var(--faint)] mt-0.5 tabular-nums flex items-center gap-1">
+                    <span>{item.category}</span>
+                    <span>·</span>
+                    <span
+                      className={
+                        item.status === 'overdue'
+                          ? 'text-[var(--red)] font-medium'
+                          : isDone
+                          ? 'text-[var(--green)] font-medium'
+                          : 'text-[var(--accent)] font-medium'
+                      }
+                    >
+                      {item.dueLabel}
+                    </span>
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+          <div className="px-3.5 py-2.5 text-[11px] text-[var(--faint)]">
+            Try clicking a task or checking it off.
           </div>
-          <span className="text-[11px] font-medium text-[var(--muted)] bg-[var(--surface)] px-2.5 py-0.5 rounded-full border border-[var(--line)]">
-            Today: 17 Nov 2026
-          </span>
         </div>
 
-        {/* Dashboard Shell Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-4 min-h-[460px]">
-          {/* Mock Sidebar */}
-          <div className="bg-[var(--dark)] text-white p-5 hidden md:block">
-            <div className="flex items-center gap-2 mb-6">
-              <div className="w-6 h-6 rounded bg-white text-[var(--dark)] flex items-center justify-center font-black text-xs">
-                V
-              </div>
-              <span className="font-bold text-sm">ViDo</span>
+        {/* Right Live Checkpoint Inspector */}
+        <div className="sm:col-span-7 p-4 sm:p-5 bg-[var(--surface)] flex flex-col justify-between gap-4">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant="neutral" size="sm" className="text-[11px] px-2 py-0">
+                {selected.category}
+              </Badge>
+              <Badge
+                variant={selected.priority === 'high' ? 'danger' : 'warning'}
+                size="sm"
+                className="capitalize text-[11px] px-2 py-0"
+              >
+                {selected.priority}
+              </Badge>
+              <span className="text-[11px] text-[var(--muted)] inline-flex items-center gap-1 tabular-nums ml-auto">
+                <Clock className="w-3 h-3" /> {selected.dueLabel}
+              </span>
             </div>
 
-            <div className="space-y-1 text-xs font-medium text-gray-400">
-              <div className="p-2 rounded-lg bg-white/10 text-white font-semibold flex items-center justify-between">
-                <span>Home</span>
-                <span className="text-[10px] bg-white/20 px-1.5 py-0.5 rounded">11</span>
-              </div>
-              <div className="p-2 rounded-lg hover:bg-white/5 flex items-center justify-between">
-                <span>Today</span>
-                <span className="text-[10px] text-gray-500">4</span>
-              </div>
-              <div className="p-2 rounded-lg hover:bg-white/5 flex items-center justify-between">
-                <span>Upcoming</span>
-                <span className="text-[10px] text-gray-500">5</span>
-              </div>
-              <div className="p-2 rounded-lg hover:bg-white/5 flex items-center justify-between">
-                <span>Needs Attention</span>
-                <span className="text-[10px] text-amber-400 font-bold">2</span>
-              </div>
-              <div className="p-2 rounded-lg hover:bg-white/5 flex items-center justify-between">
-                <span>Completed</span>
-                <span className="text-[10px] text-gray-500">8</span>
-              </div>
-            </div>
-          </div>
+            <h3 className="font-display text-base font-bold text-[var(--ink)] leading-snug">
+              {selected.title}
+            </h3>
+            <p className="text-xs text-[var(--muted)] leading-relaxed">
+              {selected.description}
+            </p>
 
-          {/* Mock Dashboard Content Area */}
-          <div className="md:col-span-3 p-6 bg-[var(--canvas)] space-y-6">
-            {/* Top Bar Mock */}
-            <div className="flex items-center justify-between bg-[var(--surface)] p-3 rounded-xl border border-[var(--line)]">
-              <span className="text-xs text-[var(--faint)]">Search tasks or filter by priority...</span>
-              <div className="flex items-center gap-2">
-                <span className="w-7 h-7 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center text-xs font-bold">
-                  DU
-                </span>
-              </div>
-            </div>
-
-            {/* Sections Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Today Section */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--muted)] flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-[var(--accent)]" /> Today (4)
-                  </h3>
-                  <span className="text-[11px] text-[var(--accent)] font-semibold">View all</span>
-                </div>
-
-                <div className="bg-[var(--surface)] p-3 rounded-lg border border-[var(--line)] shadow-xs">
-                  <div className="flex items-start justify-between">
-                    <span className="text-xs font-semibold text-[var(--ink)]">Review Q4 Budget & Resource Allocations</span>
-                    <Badge variant="accent" size="sm">High</Badge>
-                  </div>
-                  <span className="text-[10px] text-[var(--muted)] mt-1 block">Due Today at 17:00</span>
-                </div>
-
-                <div className="bg-[var(--surface)] p-3 rounded-lg border border-[var(--line)] shadow-xs">
-                  <div className="flex items-start justify-between">
-                    <span className="text-xs font-semibold text-[var(--ink)]">Finalize Vehicle Registration Renewal</span>
-                    <Badge variant="neutral" size="sm">Medium</Badge>
-                  </div>
-                  <span className="text-[10px] text-[var(--muted)] mt-1 block">Due Today at 18:30</span>
-                </div>
-              </div>
-
-              {/* Needs Attention Section */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--amber)] flex items-center gap-1.5">
-                    <AlertCircle className="w-3.5 h-3.5" /> Needs Attention (2)
-                  </h3>
-                  <span className="text-[11px] text-[var(--accent)] font-semibold">View all</span>
-                </div>
-
-                <div className="bg-[var(--surface)] p-3 rounded-lg border border-red-200 shadow-xs">
-                  <div className="flex items-start justify-between">
-                    <span className="text-xs font-semibold text-[var(--ink)]">Submit Annual Insurance Declaration</span>
-                    <Badge variant="danger" size="sm">Overdue</Badge>
-                  </div>
-                  <span className="text-[10px] text-[var(--red)] mt-1 block">Was due 15 Nov 2026</span>
-                </div>
-
-                <div className="bg-[var(--surface)] p-3 rounded-lg border border-[var(--line)] shadow-xs">
-                  <div className="flex items-start justify-between">
-                    <span className="text-xs font-semibold text-[var(--ink)]">Server Security Certificate Expiry</span>
-                    <Badge variant="warning" size="sm">Urgent</Badge>
-                  </div>
-                  <span className="text-[10px] text-[var(--amber)] mt-1 block">Expires in 24 hours</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Recently Completed Section */}
-            <div className="pt-2 border-t border-[var(--line)]">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--green)] flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Recently Completed (Last 7 Days)
-                </h3>
-                <span className="text-[11px] text-[var(--accent)] font-semibold">View all</span>
-              </div>
-              <div className="bg-[var(--surface)] p-2.5 rounded-lg border border-[var(--line)] flex items-center justify-between text-xs">
-                <span className="line-through text-[var(--muted)]">Complete initial workspace design review</span>
-                <span className="text-[10px] text-[var(--green)] font-medium">Completed on time</span>
-              </div>
+            <div className="pt-3 border-t border-[var(--line)] space-y-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--faint)] flex items-center gap-1">
+                <History className="w-3 h-3 text-[var(--accent)]" /> Checkpoint Log
+              </p>
+              <form onSubmit={handleAddNote} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={noteInput}
+                  onChange={(e) => setNoteInput(e.target.value)}
+                  placeholder="Add a checkpoint note..."
+                  aria-label="Try adding a checkpoint note"
+                  className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-[var(--canvas)] border border-[var(--line)] rounded-lg text-[var(--ink)] placeholder-[var(--faint)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                />
+                <Button type="submit" variant="primary" size="sm" disabled={!noteInput.trim()}>
+                  <Plus className="w-3 h-3" /> Log
+                </Button>
+              </form>
+              <ol className="space-y-2 pt-2.5">
+                {(() => {
+                  const ordered = [...selected.checkpoints].reverse();
+                  return ordered.map((cp, idx) => {
+                    const isFirst = idx === 0;
+                    const isLast = idx === ordered.length - 1;
+                    return (
+                      <li key={idx} className="pl-4 relative">
+                        {isFirst && (
+                          <span
+                            className="w-px bg-gradient-to-t from-[var(--line-strong)] to-transparent absolute left-[4.5px] -top-2.5 h-3"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {!isLast && (
+                          <span
+                            className="w-px bg-[var(--line)] absolute left-[4.5px] top-[14px] -bottom-3"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full absolute left-0 top-1 ${
+                            isFirst
+                              ? 'bg-[var(--accent)] ring-2 ring-[var(--accent-soft)]'
+                              : isLast
+                                ? 'bg-[var(--line-strong)]'
+                                : 'bg-[var(--surface)] border-2 border-[var(--line-strong)]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span className="text-[10px] text-[var(--faint)] tabular-nums block">
+                          {cp.time}
+                        </span>
+                        <span className="text-xs text-[var(--ink)]">{cp.note}</span>
+                      </li>
+                    );
+                  });
+                })()}
+              </ol>
             </div>
           </div>
         </div>

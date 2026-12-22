@@ -97,8 +97,8 @@ beforeEach(() => {
 });
 
 describe('Workspace Views and Modals', () => {
-  describe('HomeView Command Center and Interactive Switching', () => {
-    it('renders hero overview and switches active task feed on tile click', () => {
+  describe('HomeView Split Workbench and Interactive Switching', () => {
+    it('renders split workbench and switches active task list and live inspector on tab and row click', () => {
       const dashboard = getHomeDashboardTasks(SAMPLE_TASKS);
       const handleClick = vi.fn();
 
@@ -108,154 +108,105 @@ describe('Workspace Views and Modals', () => {
         </MemoryRouter>
       );
 
-      // Verify Hero greeting and date
-      expect(screen.getByText(/welcome back, demo user/i)).toBeInTheDocument();
-      expect(screen.getByText('Tuesday, 17 November 2026')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /make today count/i })).toBeInTheDocument();
 
-      // Verify all 4 tiles exist
-      expect(screen.getByRole('button', { name: /view today tasks/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /view needs attention tasks/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /view upcoming tasks/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /view completed tasks/i })).toBeInTheDocument();
+      // Verify Momentum status tabs exist
+      expect(screen.getByRole('tab', { name: /today/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /overdue/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /upcoming/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /completed/i })).toBeInTheDocument();
 
-      // Default active tab is Today
-      expect(screen.getByRole('heading', { name: /today's agenda/i })).toBeInTheDocument();
-      expect(screen.getByText(/review q4 budget/i)).toBeInTheDocument();
+      // Default scope is Today and displays today's task inside list
+      expect(screen.getAllByText(/review q4 budget/i).length).toBeGreaterThan(0);
 
-      // Click Attention tile
-      const attentionTile = screen.getByRole('button', { name: /view needs attention tasks/i });
-      fireEvent.click(attentionTile);
+      // Switch to Overdue tab
+      fireEvent.click(screen.getByRole('tab', { name: /overdue/i }));
+      expect(screen.getAllByText(/submit annual property insurance declaration/i).length).toBeGreaterThan(0);
 
-      // Active list switches to Needs Attention
-      expect(screen.getByRole('heading', { name: /needs attention/i })).toBeInTheDocument();
-      expect(screen.getByText(/submit annual property insurance declaration/i)).toBeInTheDocument();
-
-      // Click a task row to verify callback
-      const taskRow = screen.getByLabelText(/task: submit annual property insurance declaration/i);
-      fireEvent.click(taskRow);
-      expect(handleClick).toHaveBeenCalled();
+      // Click task row to open the slide-over inspector drawer
+      fireEvent.click(screen.getByRole('button', { name: /select task: submit annual property insurance declaration/i }));
+      expect(screen.getByRole('region', { name: /task inspector: submit annual property insurance declaration/i })).toBeInTheDocument();
     });
 
-    it('supports dynamic filter addition, pill removal, and clear all filters in Tasks tab', () => {
+    it('supports category chip filtering and quick-add task creation in workbench', () => {
+      const onCreateTask = vi.fn();
       render(
         <MemoryRouter>
-          <HomeView tasks={SAMPLE_TASKS} now={new Date(2026, 10, 17, 12, 0)} onTaskClick={vi.fn()} initialTab="tasks" />
+          <HomeView
+            tasks={SAMPLE_TASKS}
+            now={new Date(2026, 10, 17, 12, 0)}
+            onTaskClick={vi.fn()}
+            onCreateTask={onCreateTask}
+            initialTab="tasks"
+          />
         </MemoryRouter>
       );
 
-      // Default state has no filter pills applied
-      expect(screen.queryByText(/status: today's agenda/i)).not.toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: /tasks/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /all your tasks/i })).toBeInTheDocument();
 
-      // Open Add Filter menu
-      const addFilterBtn = screen.getByRole('button', { name: /add filter/i });
-      fireEvent.click(addFilterBtn);
+      // Category filter dropdown
+      const categoryFilter = screen.getByRole('combobox', { name: /filter by category/i });
+      fireEvent.click(categoryFilter);
+      fireEvent.click(screen.getByRole('option', { name: /personal/i }));
+      expect(categoryFilter).toHaveTextContent(/personal/i);
 
-      // Select Status: Due Today
-      const dueTodayOption = screen.getByRole('button', { name: /due today/i });
-      fireEvent.click(dueTodayOption);
+      // Reset to All categories via clear button
+      fireEvent.click(screen.getByRole('button', { name: /clear category filter/i }));
+      expect(categoryFilter).toHaveTextContent(/all categories/i);
 
-      // Verify Status filter pill is added
-      expect(screen.getByText(/status: today's agenda/i)).toBeInTheDocument();
-
-      // Open Add Filter menu again
-      fireEvent.click(addFilterBtn);
-
-      // Select Personal category
-      const personalOption = screen.getByRole('button', { name: /^personal$/i });
-      fireEvent.click(personalOption);
-
-      // Verify Personal category filter pill is added
-      expect(screen.getByText(/category: personal/i)).toBeInTheDocument();
-
-      // Open Add Filter menu again
-      fireEvent.click(addFilterBtn);
-
-      // Select High Priority
-      const highPriorityOption = screen.getByRole('button', { name: /high priority/i });
-      fireEvent.click(highPriorityOption);
-
-      // Verify Priority filter pill is added
-      expect(screen.getByText(/priority: high/i)).toBeInTheDocument();
-
-      // Click Clear all
-      const clearAllBtn = screen.getByRole('button', { name: /clear all/i });
-      fireEvent.click(clearAllBtn);
-
-      // Verify all filter pills are cleared
-      expect(screen.queryByText(/status: today's agenda/i)).not.toBeInTheDocument();
-      expect(screen.queryByText(/category: personal/i)).not.toBeInTheDocument();
-      expect(screen.queryByText(/priority: high/i)).not.toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: /tasks/i })).toBeInTheDocument();
+      // Quick-add inline
+      const quickInput = screen.getByLabelText(/quick add task/i);
+      fireEvent.change(quickInput, { target: { value: 'Call dentist' } });
+      fireEvent.submit(quickInput.closest('form')!);
+      expect(onCreateTask).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Call dentist', state: 'active' })
+      );
     });
 
-    it('does not apply any filter by default when opening Tasks view', () => {
+    it('shows all non-archived tasks by default when opening Tasks view', () => {
       render(
         <MemoryRouter>
           <HomeView tasks={SAMPLE_TASKS} onTaskClick={vi.fn()} initialTab="tasks" />
         </MemoryRouter>
       );
 
-      // Verify no filter pills exist
-      expect(screen.queryByText(/status:/i)).not.toBeInTheDocument();
-      expect(screen.queryByText(/category:/i)).not.toBeInTheDocument();
-      expect(screen.queryByText(/priority:/i)).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /clear all/i })).not.toBeInTheDocument();
-
-      // Verify all active non-archived tasks are listed
-      const activeTasks = SAMPLE_TASKS.filter((t) => t.state === 'active' && !t.isArchived);
-      expect(screen.getByText(new RegExp(`${activeTasks.length} tasks`, 'i'))).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /all tasks/i })).toHaveAttribute('aria-selected', 'true');
     });
 
-    it('renders Dashboard by default and Tasks view when initialTab is tasks without in-page dual navigation', () => {
+    it('renders Make today count by default and All your tasks when initialTab is tasks', () => {
       const { rerender } = render(
         <MemoryRouter>
           <HomeView tasks={SAMPLE_TASKS} now={new Date(2026, 10, 17, 12, 0)} onTaskClick={vi.fn()} />
         </MemoryRouter>
       );
+      expect(screen.getByRole('heading', { name: /make today count/i })).toBeInTheDocument();
 
-      // Initially on Dashboard
-      expect(screen.getByText(/welcome back, demo user/i)).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /add filter/i })).not.toBeInTheDocument();
-      // Verify in-page dual navigation tablist is NOT rendered
-      expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
-
-      // Render with initialTab="tasks"
       rerender(
         <MemoryRouter>
           <HomeView tasks={SAMPLE_TASKS} now={new Date(2026, 10, 17, 12, 0)} onTaskClick={vi.fn()} initialTab="tasks" />
         </MemoryRouter>
       );
-
-      // Now on Tasks view
-      expect(screen.getByRole('button', { name: /add filter/i })).toBeInTheDocument();
-      expect(screen.queryByText(/welcome back, demo user/i)).not.toBeInTheDocument();
-      // Verify in-page dual navigation tablist is NOT rendered
-      expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /all your tasks/i })).toBeInTheDocument();
     });
 
-    it('does not show completed tasks in the tasks section', () => {
+    it('filters completed tasks into the Completed tab cleanly', () => {
       render(
         <MemoryRouter>
           <HomeView tasks={SAMPLE_TASKS} now={new Date(2026, 10, 17, 12, 0)} onTaskClick={vi.fn()} initialTab="tasks" />
         </MemoryRouter>
       );
 
-      // Verify active task is shown
-      expect(screen.getByText(/review q4 budget/i)).toBeInTheDocument();
+      const completedSample = SAMPLE_TASKS.find((t) => t.state === 'completed' && !t.isArchived)!;
+      fireEvent.click(screen.getByRole('tab', { name: /completed/i }));
+      expect(screen.getByText(completedSample.title)).toBeInTheDocument();
 
-      // Verify completed tasks are strictly excluded from the tasks section
-      const completedTasks = SAMPLE_TASKS.filter((t) => t.state === 'completed');
-      expect(completedTasks.length).toBeGreaterThan(0);
-      completedTasks.forEach((task) => {
-        expect(screen.queryByText(task.title)).not.toBeInTheDocument();
-      });
+      fireEvent.click(screen.getByRole('tab', { name: /^today$/i }));
+      expect(screen.queryByRole('button', { name: `Select task: ${completedSample.title}` })).not.toBeInTheDocument();
     });
   });
 
-  describe('ListView Rendering and Category Filtering', () => {
-    it('renders full list of tasks and filters by category', () => {
-      const handleClick = vi.fn();
+  describe('ListView Split Workbench and Category Filtering', () => {
+    it('renders split list view and filters by category', () => {
       const todayTasks = SAMPLE_TASKS.filter((t) => t.dueDate === '2026-11-17');
 
       render(
@@ -264,19 +215,40 @@ describe('Workspace Views and Modals', () => {
             title="Today Tasks"
             description="All tasks due today"
             tasks={todayTasks}
-            onTaskClick={handleClick}
+            onTaskClick={vi.fn()}
           />
         </MemoryRouter>
       );
 
       expect(screen.getByRole('heading', { name: /today tasks/i })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('combobox', { name: /filter by category/i }));
+      fireEvent.click(screen.getByRole('option', { name: /personal/i }));
+      expect(screen.getAllByText(/submit vehicle registration renewal/i).length).toBeGreaterThan(0);
+    });
 
-      // Filter by Personal
-      const personalBtn = screen.getByRole('button', { name: /personal/i });
-      fireEvent.click(personalBtn);
+    it('supports one-click completion toggle in ListView without stealing inspector focus', () => {
+      const handleClick = vi.fn();
+      const handleToggle = vi.fn();
+      const task = SAMPLE_TASKS.find((t) => t.state === 'active' && t.dueDate === '2026-11-17')!;
 
-      // Verify personal tasks are rendered
-      expect(screen.getByText(/submit vehicle registration renewal/i)).toBeInTheDocument();
+      render(
+        <MemoryRouter>
+          <ListView
+            title="Today Tasks"
+            description="All tasks due today"
+            tasks={[task]}
+            onTaskClick={handleClick}
+            onToggleTask={handleToggle}
+          />
+        </MemoryRouter>
+      );
+
+      const toggleBtn = screen.getByRole('button', {
+        name: new RegExp(`mark "${task.title}" as completed`, 'i'),
+      });
+      fireEvent.click(toggleBtn);
+      expect(handleToggle).toHaveBeenCalledWith(task);
+      expect(handleClick).not.toHaveBeenCalled();
     });
   });
 
@@ -294,6 +266,35 @@ describe('Workspace Views and Modals', () => {
       // Test escape key
       fireEvent.keyDown(window, { key: 'Escape' });
       expect(handleClose).toHaveBeenCalled();
+    });
+
+    it('submits a new checkpoint note from the detail modal composer', async () => {
+      const task = SAMPLE_TASKS[0];
+      const onAddCheckpoint = vi.fn().mockResolvedValue({
+        ...task,
+        checkpoints: [
+          ...(task.checkpoints || []),
+          { id: 'cp-new', timestamp: '2026-11-17T14:00:00Z', note: 'Draft ready for review' },
+        ],
+      });
+
+      render(
+        <TaskDetailModal
+          task={task}
+          isOpen={true}
+          onClose={vi.fn()}
+          onAddCheckpoint={onAddCheckpoint}
+        />
+      );
+
+      fireEvent.change(screen.getByLabelText(/add checkpoint note/i), {
+        target: { value: 'Draft ready for review' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /add note/i }));
+
+      await waitFor(() => {
+        expect(onAddCheckpoint).toHaveBeenCalledWith(task, 'Draft ready for review');
+      });
     });
 
     it('allows backdrop and close-button dismissal when idle', () => {
@@ -422,6 +423,8 @@ describe('Workspace Views and Modals', () => {
     });
 
     it('saves edited task details through the supplied personal-task handler', async () => {
+      vi.useFakeTimers({ now: new Date('2026-12-10T10:00:00.000Z'), shouldAdvanceTime: true });
+      try {
       const onUpdateTask = vi.fn().mockResolvedValue({
         ...workspaceTask,
         title: 'Updated personal task',
@@ -449,12 +452,13 @@ describe('Workspace Views and Modals', () => {
       fireEvent.change(screen.getByLabelText('Description'), {
         target: { value: 'Updated description' },
       });
-      fireEvent.change(screen.getByLabelText('Due date'), {
-        target: { value: '2026-12-11' },
-      });
-      fireEvent.change(screen.getByLabelText('Due time'), {
-        target: { value: '16:30' },
-      });
+      fireEvent.click(screen.getByLabelText('Due date'));
+      fireEvent.click(screen.getByRole('button', { name: /friday, 11 december 2026/i }));
+      fireEvent.click(screen.getByLabelText('Due time'));
+      fireEvent.click(screen.getByRole('button', { name: 'PM' }));
+      fireEvent.click(screen.getByRole('button', { name: "4 o'clock" }));
+      fireEvent.click(screen.getByRole('button', { name: '30 minutes' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
       fireEvent.change(screen.getByLabelText('Priority'), {
         target: { value: 'high' },
       });
@@ -474,6 +478,9 @@ describe('Workspace Views and Modals', () => {
           category: 'personal',
         });
       });
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('shows edit API failures and keeps the edit form available for retry', async () => {
@@ -825,9 +832,9 @@ describe('Workspace Views and Modals', () => {
       );
 
       fireEvent.click(
-        await screen.findByRole('button', { name: 'Task: Live personal task' })
+        await screen.findByRole('button', { name: 'Select task: Live personal task' })
       );
-      fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /delete task/i }));
       fireEvent.click(screen.getByRole('button', { name: /^delete task$/i }));
 
       const undoButton = await screen.findByRole('button', {
@@ -858,7 +865,7 @@ describe('Workspace Views and Modals', () => {
         {
           task: workspaceTask,
           deletedAt: new Date().toISOString(),
-          undoExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+          undoExpiresAt: new Date(Date.now() + 10_000).toISOString(),
           deletionToken: 'b6f6a0a9-7d25-45c5-9380-0d8c1090e8a4',
         },
         {
@@ -910,7 +917,7 @@ describe('Workspace Views and Modals', () => {
           })
         ).toBeInTheDocument();
         expect(
-          screen.getByRole('button', { name: 'Task: Live personal task' })
+          screen.getByRole('button', { name: 'Select task: Live personal task' })
         ).toBeInTheDocument();
       });
     });
@@ -924,7 +931,7 @@ describe('Workspace Views and Modals', () => {
       const pendingDeletion = {
         task: workspaceTask,
         deletedAt: new Date().toISOString(),
-        undoExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+        undoExpiresAt: new Date(Date.now() + 10_000).toISOString(),
         deletionToken: 'b6f6a0a9-7d25-45c5-9380-0d8c1090e8a4',
       };
       mockUseAuth.mockReturnValue({
@@ -981,7 +988,7 @@ describe('Workspace Views and Modals', () => {
         description: '',
       };
       const deletedAt = new Date().toISOString();
-      const undoExpiresAt = new Date(Date.now() + 60_000).toISOString();
+      const undoExpiresAt = new Date(Date.now() + 10_000).toISOString();
       const deletionToken = 'b6f6a0a9-7d25-45c5-9380-0d8c1090e8a4';
       mockUseAuth.mockReturnValue({
         user: liveUser,
@@ -1010,10 +1017,10 @@ describe('Workspace Views and Modals', () => {
       );
 
       const taskRow = await screen.findByRole('button', {
-        name: 'Task: Live personal task',
+        name: 'Select task: Live personal task',
       });
       fireEvent.click(taskRow);
-      fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /edit task/i }));
       fireEvent.change(screen.getByLabelText(/task title/i), {
         target: { value: 'Updated personal task' },
       });
@@ -1030,7 +1037,7 @@ describe('Workspace Views and Modals', () => {
         ).toBeInTheDocument();
       });
 
-      fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /delete task/i }));
       fireEvent.click(screen.getByRole('button', { name: /^delete task$/i }));
 
       await waitFor(() => {
@@ -1045,7 +1052,7 @@ describe('Workspace Views and Modals', () => {
         ).toBeInTheDocument();
         expect(
           screen.queryByRole('button', {
-            name: 'Task: Updated personal task',
+            name: 'Select task: Updated personal task',
           })
         ).not.toBeInTheDocument();
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -1065,7 +1072,7 @@ describe('Workspace Views and Modals', () => {
         );
         expect(
           screen.getByRole('button', {
-            name: 'Task: Updated personal task',
+            name: 'Select task: Updated personal task',
           })
         ).toBeInTheDocument();
       });
@@ -1081,21 +1088,22 @@ describe('Workspace Views and Modals', () => {
         </MemoryRouter>
       );
 
-      // TopBar provides persistent workspace context while view provides its heading
-      expect(screen.getByRole('banner')).toHaveTextContent('Workspace');
+      // Sidebar provides brand & navigation while view provides its heading
+      expect(screen.getByRole('complementary', { name: /sidebar/i })).toHaveTextContent('ViDo');
       expect(screen.getByRole('heading', { name: /today's work/i })).toBeInTheDocument();
 
-      // Verify persistent demo preview banner and single unmissable back button
-      expect(screen.getByText('DEMO PREVIEW')).toBeInTheDocument();
-      expect(screen.getByText(/interactive demo:/i)).toBeInTheDocument();
+      // Verify persistent demo preview banner and single back button
+      expect(screen.getByText('Demo Preview')).toBeInTheDocument();
+      expect(screen.getByText(/exploring vido with sample data/i)).toBeInTheDocument();
       expect(screen.getByRole('link', { name: /back to landing page/i })).toHaveAttribute('href', '/');
 
-      // Sidebar two primary tabs exist: Dashboard and Tasks
+      // Sidebar nav links exist directly
       expect(screen.getByRole('link', { name: /dashboard/i })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: /^tasks/i })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /all tasks/i })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /archived/i })).not.toBeInTheDocument();
     });
 
-    it('navigates between Dashboard and Tasks via sidebar without in-page dual navigation', () => {
+    it('navigates between Dashboard and Tasks via sidebar navigation', () => {
       render(
         <MemoryRouter initialEntries={['/preview']}>
           <Routes>
@@ -1104,25 +1112,13 @@ describe('Workspace Views and Modals', () => {
         </MemoryRouter>
       );
 
-      // On Dashboard: Hero overview is visible, in-page tablist is NOT present
-      expect(screen.getByText(/welcome back, demo user/i)).toBeInTheDocument();
-      expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /make today count/i })).toBeInTheDocument();
 
-      // Click Tasks in sidebar
-      const tasksLink = screen.getByRole('link', { name: /^tasks/i });
-      fireEvent.click(tasksLink);
+      fireEvent.click(screen.getByRole('link', { name: /all tasks/i }));
+      expect(screen.getByRole('heading', { name: /all your tasks/i })).toBeInTheDocument();
 
-      // Now on Tasks view: Filter builder is visible, in-page tablist is NOT present
-      expect(screen.getByRole('button', { name: /add filter/i })).toBeInTheDocument();
-      expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
-
-      // Click Dashboard in sidebar
-      const dashboardLink = screen.getByRole('link', { name: /dashboard/i });
-      fireEvent.click(dashboardLink);
-
-      // Back to Dashboard
-      expect(screen.getByText(/welcome back, demo user/i)).toBeInTheDocument();
-      expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('link', { name: /dashboard/i }));
+      expect(screen.getByRole('heading', { name: /make today count/i })).toBeInTheDocument();
     });
 
     it('creates a task and displays it in the view when New Task form is submitted', () => {
@@ -1134,29 +1130,20 @@ describe('Workspace Views and Modals', () => {
         </MemoryRouter>
       );
 
-      // Open modal via New Task button
-      const newTaskBtn = screen.getAllByRole('button', { name: /new task/i })[0];
-      fireEvent.click(newTaskBtn);
-
+      fireEvent.click(screen.getAllByRole('button', { name: /new task/i })[0]);
       expect(screen.getByRole('heading', { name: /create new task/i })).toBeInTheDocument();
 
-      // Enter task title
-      const titleInput = screen.getByLabelText(/task title \*/i);
-      fireEvent.change(titleInput, { target: { value: 'Buy Groceries for Dinner' } });
+      fireEvent.change(screen.getByLabelText(/task title \*/i), {
+        target: { value: 'Buy Groceries for Dinner' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^create task$/i }));
 
-      // Submit form
-      const saveBtn = screen.getByRole('button', { name: /^create task$/i });
-      fireEvent.click(saveBtn);
-
-      // Modal is closed
       expect(screen.queryByRole('heading', { name: /create new task/i })).not.toBeInTheDocument();
-
-      // New task appears in view and toast is shown
-      expect(screen.getByText('Buy Groceries for Dinner')).toBeInTheDocument();
+      expect(screen.getAllByText('Buy Groceries for Dinner').length).toBeGreaterThan(0);
       expect(screen.getByText(/task "buy groceries for dinner" added/i)).toBeInTheDocument();
     });
 
-    it('creates a task with default date and displays it under Today Agenda on Dashboard, not Upcoming', () => {
+    it('creates a task with default date and displays it under Today on Dashboard, not Upcoming', () => {
       render(
         <MemoryRouter initialEntries={['/preview']}>
           <Routes>
@@ -1165,33 +1152,19 @@ describe('Workspace Views and Modals', () => {
         </MemoryRouter>
       );
 
-      // Verify on dashboard
-      expect(screen.getByRole('heading', { name: /today's agenda/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /make today count/i })).toBeInTheDocument();
 
-      // Open modal via New Task button
-      const newTaskBtn = screen.getAllByRole('button', { name: /new task/i })[0];
-      fireEvent.click(newTaskBtn);
+      fireEvent.click(screen.getAllByRole('button', { name: /new task/i })[0]);
+      fireEvent.change(screen.getByLabelText(/task title \*/i), {
+        target: { value: 'Launch Critical Project Today' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^create task$/i }));
 
-      // Enter task title
-      const titleInput = screen.getByLabelText(/task title \*/i);
-      fireEvent.change(titleInput, { target: { value: 'Launch Critical Project Today' } });
-
-      // Save task
-      const saveBtn = screen.getByRole('button', { name: /^create task$/i });
-      fireEvent.click(saveBtn);
-
-      // Ensure modal is closed
       expect(screen.queryByRole('heading', { name: /create new task/i })).not.toBeInTheDocument();
+      expect(screen.getAllByText('Launch Critical Project Today').length).toBeGreaterThan(0);
 
-      // Verify task is in Today's Agenda on the Dashboard
-      expect(screen.getByText('Launch Critical Project Today')).toBeInTheDocument();
-
-      // Switch to Upcoming tile
-      const upcomingTile = screen.getByRole('button', { name: /view upcoming tasks/i });
-      fireEvent.click(upcomingTile);
-
-      // Verify task is NOT in Upcoming Schedule
-      expect(screen.queryByText('Launch Critical Project Today')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: /upcoming/i }));
+      expect(screen.queryByRole('button', { name: /select task: launch critical project today/i })).not.toBeInTheDocument();
     });
 
     it('renders team space view when navigating to /preview/team/:teamId', async () => {
@@ -1203,10 +1176,14 @@ describe('Workspace Views and Modals', () => {
         </MemoryRouter>
       );
 
-      // Verify team header and roadmap are rendered
+      // Verify team header and Deliverables section render by default
       await screen.findByRole('heading', { level: 2, name: /alpha launch/i });
-      expect(screen.getByText(/phased milestone roadmap/i)).toBeInTheDocument();
       expect(screen.getByText(/team tasks & deliverables/i)).toBeInTheDocument();
+      expect(screen.queryByText(/phased milestone roadmap/i)).not.toBeInTheDocument();
+
+      // Switch to Milestones section to verify roadmap renders on demand
+      fireEvent.click(screen.getByRole('tab', { name: /milestones/i }));
+      expect(screen.getByText(/phased milestone roadmap/i)).toBeInTheDocument();
     });
 
     it('renders standalone not-found view without sidebar or topbar on unmapped workspace subroutes', () => {
@@ -1246,11 +1223,75 @@ describe('Workspace Views and Modals', () => {
       expect(screen.queryByText('DEMO PREVIEW')).not.toBeInTheDocument();
     });
 
+    it('asks for confirmation before completing a task and supports Undo afterward', async () => {
+      render(
+        <MemoryRouter initialEntries={['/preview/today']}>
+          <Routes>
+            <Route path="/preview/*" element={<WorkspaceLayout isPreview />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      const firstTaskTitle = 'Review Q4 Budget & Resource Allocations';
+      const completeBtn = await screen.findByRole('button', {
+        name: `Mark "${firstTaskTitle}" as completed`,
+      });
+      fireEvent.click(completeBtn);
+
+      // Confirmation dialog appears; task stays active if cancelled
+      expect(
+        await screen.findByRole('heading', { name: /mark task as complete\?/i })
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
+      expect(
+        screen.queryByRole('heading', { name: /mark task as complete\?/i })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', {
+          name: `Mark "${firstTaskTitle}" as completed`,
+        })
+      ).toBeInTheDocument();
+
+      // Confirm completion
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: `Mark "${firstTaskTitle}" as completed`,
+        })
+      );
+      fireEvent.click(
+        await screen.findByRole('button', { name: /confirm complete/i })
+      );
+
+      const undoBtn = await screen.findByRole('button', {
+        name: `Undo completion of ${firstTaskTitle}`,
+      });
+      expect(undoBtn).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {
+          name: `Mark "${firstTaskTitle}" as completed`,
+        })
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(undoBtn);
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('button', {
+            name: `Mark "${firstTaskTitle}" as completed`,
+          })
+        ).toBeInTheDocument();
+        expect(
+          screen.getByText(`Marked "${firstTaskTitle}" active again.`)
+        ).toBeInTheDocument();
+        expect(screen.queryByText('Task marked as completed.')).not.toBeInTheDocument();
+      });
+    });
+
     const renderTasksPage = (base: 'preview' | 'workspace') =>
       render(
         <MemoryRouter initialEntries={[`/${base}/tasks`]}>
           <Routes>
-            <Route path={`/${base}/*`} element={<WorkspaceLayout />} />
+            <Route path={`/${base}/*`} element={<WorkspaceLayout isPreview={base === 'preview'} />} />
           </Routes>
         </MemoryRouter>
       );
@@ -1290,7 +1331,7 @@ describe('Workspace Views and Modals', () => {
 
       renderTasksPage('workspace');
       expect(
-        await screen.findByRole('button', { name: 'Task: Live personal task' })
+        await screen.findByRole('button', { name: 'Select task: Live personal task' })
       ).toBeInTheDocument();
 
       chooseCsvFile(

@@ -1,37 +1,318 @@
 @import "tailwindcss";
 
 :root {
-  --ink: #16181d;
-  --muted: #676c76;
-  --faint: #9297a1;
-  --line: #e3e5e9;
+  /* Default Theme: Chartreuse Sage (Momentum Sunlit Botanical) */
+  --canvas: #f7f8f2;
+  --rail: #f3f5ec;
   --surface: #ffffff;
-  --canvas: #f5f6f8;
-  --dark: #1c2028;
-  --accent: #305fdd;
-  --accent-soft: #eef3ff;
-  --green: #247a56;
-  --green-soft: #eaf6f0;
-  --amber: #936019;
-  --amber-soft: #fff5df;
-  --red: #a44747;
-  --red-soft: #fff0ef;
-  --radius: 14px;
+  --surface-hover: #f5f7ed;
+  --note-bg: #eef2e4;
+  --line: #e5e8dc;
+  --line-strong: #c8d0bf;
+  --input-bg: #fafbf7;
+  --pill-track: #ecefe4;
+  --badge-muted: #e5e9dc;
+
+  --ink: #242b20;
+  --muted: #5f685a;
+  --faint: #7d8676;
+
+  --dark: #27361d;
+  --toast-bg: #2c3d21;
+
+  --lime: #cef66c;
+  --lime-hover: #b9e950;
+  --lime-ink: #223317;
+  --hero: #dff2b1;
+  --hero-ink: #2b401e;
+  --hero-body: #50673e;
+  --ring-fill: #698b35;
+  --ring-track: #c7dda0;
+  --ring-center: #eaf7ce;
+  --ring-orbit: #bcd592;
+  --done-fill: #bfe870;
+  --focus-ring: #799f32;
+  --star-tint: #b3ce7b;
+  --cal-hover: #edf5e1;
+  --cal-ring: #a6c374;
+  --goal-fill: #b5dd65;
+
+  --accent: #577c31;
+  --accent-soft: #edf8d9;
+  --accent-badge: #d6eca9;
+  --accent-ink: #344923;
+  --dot-olive: #7d9e32;
+
+  --lavender: #efedf9;
+  --lavender-line: #e3e0f3;
+  --lavender-icon: #dfdaf2;
+  --lavender-ink: #4f446b;
+  --lavender-body: #6d6384;
+  --avatar-bg: #e4e5fc;
+  --avatar-ink: #4f5079;
+
+  --green: #3f6e4e;
+  --green-soft: #e6f2e9;
+  --amber: #a4512f;
+  --amber-soft: #fff0dd;
+  --red: #a34735;
+  --red-soft: #fcece8;
+
+  --cat-work: #8ea9f2;
+  --cat-personal: #eab685;
+  --cat-learning: #b5a1e5;
+  --cat-wellness: #8bc48f;
+
+  --radius: 19px;
+  --font-display: 'Inter', 'Aptos', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', 'Aptos', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-[data-accent="indigo"] {
-  --accent: #4338ca;
-  --accent-soft: #eef2ff;
-}
-
-[data-accent="green"] {
-  --accent: #247a56;
-  --accent-soft: #eaf6f0;
-}
-
+/* 1. Chartreuse Sage (Default) */
 [data-accent="blue"] {
-  --accent: #305fdd;
-  --accent-soft: #eef3ff;
+  color-scheme: light;
+  --canvas: #f7f8f2;
+  --rail: #f3f5ec;
+  --surface: #ffffff;
+  --surface-hover: #f5f7ed;
+  --note-bg: #eef2e4;
+  --line: #e5e8dc;
+  --line-strong: #c8d0bf;
+  --input-bg: #fafbf7;
+  --pill-track: #ecefe4;
+  --badge-muted: #e5e9dc;
+  --ink: #242b20;
+  --muted: #5f685a;
+  --faint: #7d8676;
+  --dark: #27361d;
+  --toast-bg: #2c3d21;
+  --accent: #577c31;
+  --accent-soft: #edf8d9;
+  --accent-badge: #d6eca9;
+  --accent-ink: #344923;
+  --lime: #cef66c;
+  --lime-hover: #b9e950;
+  --lime-ink: #223317;
+  --hero: #dff2b1;
+  --hero-ink: #2b401e;
+  --hero-body: #50673e;
+  --ring-fill: #698b35;
+  --ring-track: #c7dda0;
+  --ring-center: #eaf7ce;
+  --ring-orbit: #bcd592;
+  --done-fill: #bfe870;
+  --dot-olive: #7d9e32;
+  --focus-ring: #799f32;
+  --star-tint: #b3ce7b;
+  --cal-hover: #edf5e1;
+  --cal-ring: #a6c374;
+  --goal-fill: #b5dd65;
+  --lavender: #efedf9;
+  --lavender-line: #e3e0f3;
+  --lavender-icon: #dfdaf2;
+  --lavender-ink: #4f446b;
+  --lavender-body: #6d6384;
+  --avatar-bg: #e4e5fc;
+  --avatar-ink: #4f5079;
+}
+
+/* 2. Midnight Lavender — Cool twilight mist, violet hero, butter-cream focus card */
+[data-accent="indigo"] {
+  color-scheme: light;
+  --canvas: #f1eff8;
+  --rail: #e9e5f4;
+  --surface: #fdfcff;
+  --surface-hover: #f3f0fb;
+  --note-bg: #ebe7f7;
+  --line: #dbd6ec;
+  --line-strong: #bdb5db;
+  --input-bg: #f8f6fd;
+  --pill-track: #e6e1f3;
+  --badge-muted: #dfd9ef;
+  --ink: #211c33;
+  --muted: #564d72;
+  --faint: #756b91;
+  --dark: #251e3d;
+  --toast-bg: #2a2246;
+  --accent: #5c46b5;
+  --accent-soft: #eae5ff;
+  --accent-badge: #d6ccff;
+  --accent-ink: #34256f;
+  --lime: #cfc6ff;
+  --lime-hover: #bcb0ff;
+  --lime-ink: #241951;
+  --hero: #dfd9fe;
+  --hero-ink: #261b52;
+  --hero-body: #4e407d;
+  --ring-fill: #6650c2;
+  --ring-track: #c8bef4;
+  --ring-center: #eeebff;
+  --ring-orbit: #b7abeb;
+  --done-fill: #c7bdfc;
+  --dot-olive: #6c54cc;
+  --focus-ring: #6c54cc;
+  --star-tint: #b0a1ea;
+  --cal-hover: #ebe6fc;
+  --cal-ring: #9d8ee0;
+  --goal-fill: #9b87ef;
+  --lavender: #fcf3e3;
+  --lavender-line: #f0e1c4;
+  --lavender-icon: #f3e2c0;
+  --lavender-ink: #5b4319;
+  --lavender-body: #785d2d;
+  --avatar-bg: #ddd6ff;
+  --avatar-ink: #3e2e85;
+}
+
+/* 3. Terracotta Linen — Warm editorial cream, clay hero, dusty sage focus card */
+[data-accent="green"] {
+  color-scheme: light;
+  --canvas: #f8f2e9;
+  --rail: #f0e6d8;
+  --surface: #fffdf9;
+  --surface-hover: #f9f1e6;
+  --note-bg: #f1e6d6;
+  --line: #e4d6c4;
+  --line-strong: #c9b398;
+  --input-bg: #fcf8f1;
+  --pill-track: #ede1d1;
+  --badge-muted: #e5d6c3;
+  --ink: #2b1f18;
+  --muted: #685245;
+  --faint: #876f5f;
+  --dark: #352319;
+  --toast-bg: #3b271c;
+  --accent: #b8532a;
+  --accent-soft: #fceae0;
+  --accent-badge: #f5d1bc;
+  --accent-ink: #6e2d12;
+  --lime: #ffc799;
+  --lime-hover: #ffb478;
+  --lime-ink: #471d08;
+  --hero: #f9e1ca;
+  --hero-ink: #4a210d;
+  --hero-body: #7a452b;
+  --ring-fill: #c45b2f;
+  --ring-track: #edc5a2;
+  --ring-center: #fdf0e2;
+  --ring-orbit: #e2b48c;
+  --done-fill: #f6bd8e;
+  --dot-olive: #c95f32;
+  --focus-ring: #c45b2f;
+  --star-tint: #e3a77b;
+  --cal-hover: #faeede;
+  --cal-ring: #dc9c6d;
+  --goal-fill: #e38c59;
+  --lavender: #e8f0e9;
+  --lavender-line: #d4e2d6;
+  --lavender-icon: #d6e5d8;
+  --lavender-ink: #294631;
+  --lavender-body: #4b6953;
+  --avatar-bg: #f8d8c2;
+  --avatar-ink: #7a3316;
+}
+
+/* 4. Coastal Mist — Crisp Scandinavian sea-glass & slate */
+[data-accent="ocean"] {
+  color-scheme: light;
+  --canvas: #edf5f5;
+  --rail: #e2eeee;
+  --surface: #fbffff;
+  --surface-hover: #edf6f6;
+  --note-bg: #e3efef;
+  --line: #d0e1e1;
+  --line-strong: #aac7c7;
+  --input-bg: #f4fafa;
+  --pill-track: #deebeb;
+  --badge-muted: #d3e3e3;
+  --ink: #13282d;
+  --muted: #466168;
+  --faint: #678187;
+  --dark: #102a30;
+  --toast-bg: #15343b;
+  --accent: #0f767b;
+  --accent-soft: #dcf5f4;
+  --accent-badge: #b7e8e6;
+  --accent-ink: #0b4c50;
+  --lime: #92eae1;
+  --lime-hover: #74dfd5;
+  --lime-ink: #0a3438;
+  --hero: #d0f2ee;
+  --hero-ink: #0c3b3f;
+  --hero-body: #2e6266;
+  --ring-fill: #0f7d82;
+  --ring-track: #a7dad5;
+  --ring-center: #e8f9f7;
+  --ring-orbit: #96cfca;
+  --done-fill: #89dfd6;
+  --dot-olive: #12898e;
+  --focus-ring: #0f7d82;
+  --star-tint: #77c2bd;
+  --cal-hover: #e1f3f2;
+  --cal-ring: #6bbcb8;
+  --goal-fill: #4bc1bb;
+  --lavender: #f7f0e6;
+  --lavender-line: #eadcc9;
+  --lavender-icon: #eee0cb;
+  --lavender-ink: #5a4224;
+  --lavender-body: #795e3b;
+  --avatar-bg: #c6ece9;
+  --avatar-ink: #0d4b4f;
+}
+
+/* 5. Forest Night — Calm botanical dark mode */
+[data-accent="obsidian"] {
+  color-scheme: dark;
+  --canvas: #111510;
+  --rail: #161b14;
+  --surface: #1b2219;
+  --surface-hover: #242d21;
+  --note-bg: #20291d;
+  --line: #2a3427;
+  --line-strong: #3e4d3a;
+  --input-bg: #151a13;
+  --pill-track: #222b20;
+  --badge-muted: #283325;
+  --ink: #eef2e9;
+  --muted: #a6b29f;
+  --faint: #7d8976;
+  --dark: #0b0e0a;
+  --toast-bg: #26331f;
+  --accent: #b8e85b;
+  --accent-soft: #25331c;
+  --accent-badge: #324624;
+  --accent-ink: #d4f78b;
+  --lime: #c8f366;
+  --lime-hover: #b6e54f;
+  --lime-ink: #16220c;
+  --hero: #202e1a;
+  --hero-ink: #eef6e0;
+  --hero-body: #adc299;
+  --ring-fill: #b8e85b;
+  --ring-track: #344729;
+  --ring-center: #1a2615;
+  --ring-orbit: #35472b;
+  --done-fill: #b8e85b;
+  --dot-olive: #c8f366;
+  --focus-ring: #c8f366;
+  --star-tint: #6d8f45;
+  --cal-hover: #253020;
+  --cal-ring: #7ea84c;
+  --goal-fill: #b8e85b;
+  --lavender: #252134;
+  --lavender-line: #362f4b;
+  --lavender-icon: #332c48;
+  --lavender-ink: #dfd9f7;
+  --lavender-body: #aba2cc;
+  --avatar-bg: #2b3526;
+  --avatar-ink: #d4f78b;
+  --green: #8ad39d;
+  --green-soft: #1c2f22;
+  --amber: #f5b97f;
+  --amber-soft: #332418;
+  --red: #f29987;
+  --red-soft: #351e1b;
 }
 
 @theme {
@@ -39,34 +320,107 @@
   --color-muted: var(--muted);
   --color-faint: var(--faint);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
   --color-canvas: var(--canvas);
+  --color-rail: var(--rail);
   --color-dark: var(--dark);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-lime: var(--lime);
+  --color-lime-ink: var(--lime-ink);
+  --color-hero: var(--hero);
+  --color-lavender: var(--lavender);
   --color-vido-green: var(--green);
   --color-vido-green-soft: var(--green-soft);
   --color-vido-amber: var(--amber);
   --color-vido-amber-soft: var(--amber-soft);
   --color-vido-red: var(--red);
   --color-vido-red-soft: var(--red-soft);
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
 }
 
-/* Global focus styling */
+html {
+  font-family: var(--font-sans);
+  scroll-padding-top: 96px;
+  scroll-behavior: smooth;
+  background-color: var(--canvas);
+}
+
+body {
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-synthesis: none;
+  caret-color: var(--accent);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+::selection {
+  background-color: var(--lime);
+  color: var(--lime-ink);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+a {
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+}
+
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
-/* Keep the workspace navigation scrollbar quiet, compact, and palette-aware. */
+@keyframes momentum-pop {
+  0% {
+    transform: scale(0.8);
+  }
+  55% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-momentum-pop {
+  animation: momentum-pop 0.3s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 .workspace-sidebar-scrollbar {
-  scrollbar-color: color-mix(in srgb, var(--accent) 58%, var(--dark)) transparent;
-  scrollbar-gutter: stable;
+  scrollbar-color: var(--line-strong) transparent;
   scrollbar-width: thin;
 }
 
 .workspace-sidebar-scrollbar::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
 
 .workspace-sidebar-scrollbar::-webkit-scrollbar-track {
@@ -74,11 +428,19 @@
 }
 
 .workspace-sidebar-scrollbar::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--accent) 45%, var(--dark));
-  background-clip: padding-box;
+  background: var(--line-strong);
   border-radius: 999px;
 }
 
 .workspace-sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in srgb, var(--accent) 75%, var(--dark));
+  background-color: var(--faint);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

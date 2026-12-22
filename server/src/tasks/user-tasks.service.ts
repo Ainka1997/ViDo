@@ -26,7 +26,7 @@ export interface CreateUserTaskDto {
   checkpoints?: Array<{ id: string; timestamp: string; note: string }>;
 }
 
-const UNDO_WINDOW_MS = 60_000;
+const UNDO_WINDOW_MS = 10_000;
 const CLEANUP_MAX_TASKS_PER_INVOCATION = 50;
 
 function taskError(statusCode: number, code: string, message: string): never {
@@ -144,11 +144,17 @@ export class UserTasksService implements OnModuleInit {
     ];
     const hasEditableFields = editableFields.some((field) => dto[field] !== undefined);
     const hasLifecycleFields = lifecycleFields.some((field) => dto[field] !== undefined);
+    const isCheckpointsOnly =
+      !hasEditableFields &&
+      dto.checkpoints !== undefined &&
+      dto.state === undefined &&
+      dto.completedAt === undefined;
 
     if (
       (!hasEditableFields && !hasLifecycleFields) ||
       (hasEditableFields && hasLifecycleFields) ||
-      (hasLifecycleFields &&
+      (!isCheckpointsOnly &&
+        hasLifecycleFields &&
         (dto.state === undefined ||
           (dto.state !== 'archived' && dto.checkpoints === undefined) ||
           (dto.state === 'completed' && dto.completedAt == null)))
@@ -157,7 +163,9 @@ export class UserTasksService implements OnModuleInit {
     }
 
     const data: Prisma.UserTaskUpdateInput = {};
-    if (hasLifecycleFields) {
+    if (isCheckpointsOnly) {
+      data.checkpoints = JSON.stringify(dto.checkpoints);
+    } else if (hasLifecycleFields) {
       data.state = dto.state!;
       if (dto.state === 'archived') {
         if (dto.completedAt !== undefined) {

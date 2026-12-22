@@ -102,11 +102,11 @@ There is no percentage progress tracker in the initial build.
 - Allow reopening after confirmation.
 - Reopening clears the completion timestamp and recalculates deadline state.
 
-### Removal
+### Removal & Archived Tasks (Parked)
 
-- Archive is the normal reversible cleanup action.
-- Permanent deletion is a separate secondary action.
-- Permanent deletion requires clear confirmation.
+- Permanent deletion is soft-deleted with a **10-second Undo recovery window** (`UNDO_WINDOW_MS = 10_000`) enforced atomically in the backend.
+- **Archived tasks concept**: Hide finished or deferred tasks from daily lists, calendar, and analytics *without* deleting their notes or history.
+- **Current status**: The **Archived** sidebar link is intentionally hidden for now because there is no Archive/Unarchive button in the UI yet. The `/archived` route, sample fixtures (`isArchived`), and backend `state: 'archived'` support remain intact so the feature can be restored later by adding an Archive/Unarchive action and mapping `state: 'archived'` ↔ `isArchived`.
 
 ### Derived Views
 
@@ -117,7 +117,7 @@ Tasks have only Active and Completed states. Views are calculated from task data
 - Upcoming
 - Needs Attention
 - Completed
-- Archived
+- Archived *(parked: hidden from sidebar navigation while route/backend support remain intact)*
 
 The desktop application uses a persistent left sidebar for these views. The top bar is reserved for search, filters, and account controls.
 

@@ -1,62 +1,59 @@
 import React from 'react';
-import { Badge } from '../../components/ui';
 import { Eye, History, Shield, MessageSquareOff } from 'lucide-react';
 
 export const LandingBenefits: React.FC = () => {
   const principles = [
     {
-      icon: <Eye className="w-5 h-5 text-[var(--accent)]" />,
+      icon: Eye,
       title: 'Clarity over complexity',
-      desc: 'No endless configuration screens or micro-toggles. Everything is organized so you can answer what needs to be done in seconds.',
+      desc: 'No endless configuration screens. See what matters now and open details inline without losing your place.',
     },
     {
-      icon: <History className="w-5 h-5 text-[var(--green)]" />,
+      icon: History,
       title: 'History over guesswork',
-      desc: 'Measurable progress checkpoints and completion timestamps replace vague "in progress" statuses with observable evidence.',
+      desc: 'Timestamped progress checkpoints replace vague "in progress" labels with verifiable delivery logs.',
     },
     {
-      icon: <Shield className="w-5 h-5 text-[var(--amber)]" />,
+      icon: Shield,
       title: 'Privacy by default',
-      desc: 'Your private tasks are strictly your own. Sharing is an intentional action, keeping your personal life separate from work.',
+      desc: 'Private tasks stay strictly yours. Collaboration happens only inside intentional team spaces.',
     },
     {
-      icon: <MessageSquareOff className="w-5 h-5 text-indigo-600" />,
+      icon: MessageSquareOff,
       title: 'Collaboration without noise',
-      desc: 'Clear task ownership and chronological checkpoint timelines answer "what is the status?" without scheduling another meeting.',
+      desc: 'Clear ownership and shared timelines answer "what is the status?" without another meeting.',
     },
   ];
 
   return (
-    <section id="benefits" className="px-6 max-w-6xl mx-auto py-16 border-t border-[var(--line)]">
-      <div className="text-center mb-12">
-        <Badge variant="neutral" className="mb-2">
-          Product Principles
-        </Badge>
-        <h2 className="text-3xl font-bold tracking-tight text-[var(--ink)]">
-          Built on principles that respect your attention
-        </h2>
-        <p className="text-sm text-[var(--muted)] mt-2 max-w-xl mx-auto">
-          ViDo is purposefully restrained. We resist adding features that clutter your day with unnecessary notifications or guilt.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {principles.map((p, i) => (
-          <div
-            key={i}
-            className="p-5 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xs flex flex-col justify-between"
-          >
-            <div>
-              <div className="w-10 h-10 rounded-lg bg-[var(--canvas)] flex items-center justify-center mb-4">
-                {p.icon}
-              </div>
-              <h3 className="text-base font-bold text-[var(--ink)] mb-2">{p.title}</h3>
-              <p className="text-xs text-[var(--muted)] leading-relaxed">{p.desc}</p>
-            </div>
+    <section id="benefits" className="bg-[var(--rail)] border-t border-[var(--line)] py-16 lg:py-20 px-5 sm:px-8">
+      <div className="max-w-[1400px] mx-auto">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+          <div className="lg:col-span-4">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.025em] text-[var(--ink)]">
+              Principles that respect your attention
+            </h2>
+            <p className="text-sm sm:text-base text-[var(--muted)] mt-3 max-w-[38ch] leading-relaxed">
+              ViDo removes guilt-driven streaks and noisy alerts so you can execute calmly.
+            </p>
           </div>
-        ))}
+
+          <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-8">
+            {principles.map((p) => {
+              const Icon = p.icon;
+              return (
+                <div key={p.title} className="pt-4 border-t border-[var(--line-strong)]/60">
+                  <Icon className="w-4.5 h-4.5 text-[var(--accent)] mb-2.5" />
+                  <h3 className="font-display text-base font-bold text-[var(--ink)] mb-1">
+                    {p.title}
+                  </h3>
+                  <p className="text-sm text-[var(--muted)] leading-relaxed">{p.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </section>
   );
 };
-

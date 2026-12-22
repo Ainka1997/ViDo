@@ -15,6 +15,7 @@ export interface TeamRepository {
   getTeams(userId: string): Promise<Team[]>;
   getTeam(teamId: string): Promise<Team | null>;
   createTeam(name: string, description: string, lead: UserProfile): Promise<Team>;
+  deleteTeam(teamId: string): Promise<void>;
   removeMember(teamId: string, memberId: string): Promise<void>;
   getInvitations(userEmail: string): Promise<TeamInvitation[]>;
   sendInvitation(

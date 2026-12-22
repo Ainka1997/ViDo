@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { SettingsView } from './SettingsView';
 
 describe('SettingsView', () => {
@@ -26,9 +26,15 @@ describe('SettingsView', () => {
     // Switch to Theme & Appearance tab
     fireEvent.click(screen.getByRole('tab', { name: /theme & appearance/i }));
     expect(screen.getByRole('heading', { name: /appearance & themes/i })).toBeInTheDocument();
-    expect(screen.getByText('Cobalt Blue')).toBeInTheDocument();
-    expect(screen.getByText('Deep Indigo')).toBeInTheDocument();
-    expect(screen.getByText('Forest Green')).toBeInTheDocument();
+    const lightGroup = screen.getByTestId('theme-group-light');
+    const darkGroup = screen.getByTestId('theme-group-dark');
+    expect(within(lightGroup).getByRole('heading', { name: /light themes/i })).toBeInTheDocument();
+    expect(within(darkGroup).getByRole('heading', { name: /dark themes/i })).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Chartreuse Sage')).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Midnight Lavender')).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Terracotta Linen')).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Coastal Mist')).toBeInTheDocument();
+    expect(within(darkGroup).getByText('Forest Night')).toBeInTheDocument();
 
     // Switch to Personalised Categories tab
     fireEvent.click(screen.getByRole('tab', { name: /personalised categories/i }));
@@ -154,5 +160,22 @@ describe('SettingsView', () => {
     const deleteBtn = screen.getByRole('button', { name: /delete fitness & health category/i });
     fireEvent.click(deleteBtn);
     expect(handleDeleteCat).toHaveBeenCalledWith('fitness');
+  });
+
+  it('toggles the optional Daily Goal plugin and persists its target', () => {
+    localStorage.clear();
+    render(<SettingsView isPreview={true} initialSection="preferences" />);
+
+    const toggle = screen.getByRole('switch', { name: /enable daily goal plugin/i });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByLabelText(/daily target/i)).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(localStorage.getItem('vido_plugin_daily_goal')).toBe('true');
+
+    const targetInput = screen.getByLabelText(/daily target/i);
+    fireEvent.change(targetInput, { target: { value: '8' } });
+    expect(localStorage.getItem('vido_plugin_daily_goal_target')).toBe('8');
   });
 });

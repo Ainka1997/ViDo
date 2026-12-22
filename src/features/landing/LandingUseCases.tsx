@@ -1,118 +1,74 @@
 import React from 'react';
-import { Card, Badge } from '../../components/ui';
-import { User, Home, Briefcase, CheckSquare } from 'lucide-react';
+import { User, Home, Briefcase } from 'lucide-react';
+
+const CASES = [
+  {
+    icon: User,
+    title: 'Personal Tasks',
+    lead: 'Private errands, study deadlines, and self-directed commitments kept strictly in your own lane.',
+    examples: ['Renew driver’s license · Due Fri', 'Finish Chapter 4 notes · 2 checkpoints'],
+  },
+  {
+    icon: Home,
+    title: 'Household & Living',
+    lead: 'Shared bills, maintenance windows, and property renewals surfaced before they become urgent.',
+    examples: ['HVAC winter servicing · Upcoming', 'Electricity bill · Due 17 Nov'],
+  },
+  {
+    icon: Briefcase,
+    title: 'Work & Projects',
+    lead: 'Explicit owners, milestone sequences, and chronological checkpoints so progress stays verifiable without meetings.',
+    examples: ['Prepare Q4 budget · High priority', 'Deploy v1.2 release · Team Lead'],
+  },
+];
 
 export const LandingUseCases: React.FC = () => {
   return (
-    <section id="use-cases" className="px-6 max-w-6xl mx-auto py-16">
-      <div className="text-center mb-12">
-        <Badge variant="accent" className="mb-2">
-          Universal Application
-        </Badge>
-        <h2 className="text-3xl font-bold tracking-tight text-[var(--ink)]">
-          Built for every area of life
+    <section id="use-cases" className="max-w-[1400px] mx-auto px-5 sm:px-8 py-16 lg:py-20">
+      <div className="max-w-xl mb-10">
+        <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.025em] text-[var(--ink)]">
+          One structured desk for every area of life
         </h2>
-        <p className="text-sm text-[var(--muted)] mt-2 max-w-2xl mx-auto">
-          From personal doctor appointments to shared family chores and collaborative team releases, ViDo adapts without requiring separate apps.
+        <p className="text-sm sm:text-base text-[var(--muted)] mt-2">
+          Move between private responsibilities and team deliverables without switching tools.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Personal Use Case */}
-        <Card className="flex flex-col justify-between">
-          <div>
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-[var(--accent)] flex items-center justify-center mb-4">
-              <User className="w-5 h-5" />
-            </div>
-            <h3 className="text-lg font-bold text-[var(--ink)]">Personal Tasks</h3>
-            <p className="text-xs text-[var(--muted)] mt-1 mb-4 leading-relaxed">
-              A private space for individual responsibilities, daily errands, study schedules, and self-directed projects.
-            </p>
-            <ul className="space-y-2 text-xs text-[var(--muted)]">
-              <li className="flex items-center gap-2">
-                <CheckSquare className="w-3.5 h-3.5 text-[var(--green)]" />
-                Precise target dates and deadline times
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckSquare className="w-3.5 h-3.5 text-[var(--green)]" />
-                Clear active, overdue, and completed separation
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckSquare className="w-3.5 h-3.5 text-[var(--green)]" />
-                Private by default with strict user isolation
-              </li>
-            </ul>
-          </div>
-          <div className="mt-6 pt-4 border-t border-[var(--line)]">
-            <span className="text-[11px] font-semibold text-[var(--accent)]">
-              Example: Renew driver's license, Finish Chapter 4
-            </span>
-          </div>
-        </Card>
+      {/* Alternating full-width editorial rows (no 3-column card grid) */}
+      <div className="border-t border-[var(--line)] divide-y divide-[var(--line)]">
+        {CASES.map((item) => {
+          const Icon = item.icon;
+          return (
+            <div
+              key={item.title}
+              className="py-8 grid grid-cols-1 md:grid-cols-12 gap-5 items-center"
+            >
+              <div className="md:col-span-4 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                  <Icon className="w-4.5 h-4.5" />
+                </div>
+                <h3 className="font-display text-lg font-bold text-[var(--ink)]">
+                  {item.title}
+                </h3>
+              </div>
 
-        {/* Home & Family Use Case */}
-        <Card className="flex flex-col justify-between">
-          <div>
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-[var(--amber)] flex items-center justify-center mb-4">
-              <Home className="w-5 h-5" />
-            </div>
-            <h3 className="text-lg font-bold text-[var(--ink)]">Household & Living</h3>
-            <p className="text-xs text-[var(--muted)] mt-1 mb-4 leading-relaxed">
-              Keep household maintenance, utility deadlines, property taxes, and family chores transparent and on track.
-            </p>
-            <ul className="space-y-2 text-xs text-[var(--muted)]">
-              <li className="flex items-center gap-2">
-                <CheckSquare className="w-3.5 h-3.5 text-[var(--amber)]" />
-                Prevent missed utility bills and service dates
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckSquare className="w-3.5 h-3.5 text-[var(--amber)]" />
-                Section limits keep lists approachable
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckSquare className="w-3.5 h-3.5 text-[var(--amber)]" />
-                Honest status without guilt or stress
-              </li>
-            </ul>
-          </div>
-          <div className="mt-6 pt-4 border-t border-[var(--line)]">
-            <span className="text-[11px] font-semibold text-[var(--amber)]">
-              Example: HVAC winter maintenance, Electricity bill
-            </span>
-          </div>
-        </Card>
+              <p className="md:col-span-5 text-sm text-[var(--muted)] leading-relaxed max-w-[52ch]">
+                {item.lead}
+              </p>
 
-        {/* Professional & Work Use Case */}
-        <Card className="flex flex-col justify-between">
-          <div>
-            <div className="w-10 h-10 rounded-xl bg-purple-50 text-indigo-600 flex items-center justify-center mb-4">
-              <Briefcase className="w-5 h-5" />
+              <div className="md:col-span-3 space-y-1.5">
+                {item.examples.map((ex) => (
+                  <div
+                    key={ex}
+                    className="text-xs font-medium text-[var(--ink)] bg-[var(--surface)] border border-[var(--line)] rounded-lg px-3 py-2"
+                  >
+                    {ex}
+                  </div>
+                ))}
+              </div>
             </div>
-            <h3 className="text-lg font-bold text-[var(--ink)]">Work & Projects</h3>
-            <p className="text-xs text-[var(--muted)] mt-1 mb-4 leading-relaxed">
-              Structured accountability for deliverables, sprint targets, client roadmaps, and cross-functional commitments.
-            </p>
-            <ul className="space-y-2 text-xs text-[var(--muted)]">
-              <li className="flex items-center gap-2">
-                <CheckSquare className="w-3.5 h-3.5 text-indigo-600" />
-                Explicit owner, priority, and due dates
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckSquare className="w-3.5 h-3.5 text-indigo-600" />
-                Chronological update and checkpoint history
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckSquare className="w-3.5 h-3.5 text-indigo-600" />
-                Designed for complete team visibility and transparent execution
-              </li>
-            </ul>
-          </div>
-          <div className="mt-6 pt-4 border-t border-[var(--line)]">
-            <span className="text-[11px] font-semibold text-indigo-600">
-              Example: Prepare Q4 budget, Deploy v1.2 release
-            </span>
-          </div>
-        </Card>
+          );
+        })}
       </div>
     </section>
   );

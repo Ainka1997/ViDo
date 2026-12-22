@@ -123,3 +123,26 @@ export function getHomeDashboardTasks(
   return buildHomeDashboard(filtered);
 }
 
+/**
+ * Returns a copy of checkpoints ordered newest-first (oldest at the bottom).
+ * Falls back to reverse insertion order when timestamps are missing, invalid, or equal.
+ */
+export function sortCheckpointsNewestFirst<T extends { timestamp?: string }>(
+  checkpoints: readonly T[]
+): T[] {
+  return checkpoints
+    .map((item, index) => {
+      const parsed = item.timestamp ? Date.parse(item.timestamp) : NaN;
+      return { item, index, time: Number.isNaN(parsed) ? null : parsed };
+    })
+    .sort((a, b) => {
+      if (a.time !== null && b.time !== null && a.time !== b.time) {
+        return b.time - a.time;
+      }
+      if (a.time !== null && b.time === null) return -1;
+      if (a.time === null && b.time !== null) return 1;
+      return b.index - a.index;
+    })
+    .map((entry) => entry.item);
+}
+

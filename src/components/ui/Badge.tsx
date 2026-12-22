@@ -12,19 +12,19 @@ export const Badge: React.FC<BadgeProps> = ({
   className = '',
   ...props
 }) => {
-  const baseStyles = 'inline-flex items-center font-medium rounded-full select-none';
+  const baseStyles = 'inline-flex items-center font-semibold rounded-[6px] select-none';
 
   const sizeStyles = {
-    sm: 'text-xs px-2.5 py-0.5 gap-1.5',
-    md: 'text-sm px-3 py-1 gap-1.5',
+    sm: 'text-[11px] px-2 py-0.5 gap-1',
+    md: 'text-xs px-2.5 py-1 gap-1.5',
   }[size];
 
   const variantStyles = {
-    neutral: 'bg-[var(--canvas)] text-[var(--muted)] border border-[var(--line)]',
-    accent: 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold',
-    success: 'bg-[var(--green-soft)] text-[var(--green)] font-semibold',
-    warning: 'bg-[var(--amber-soft)] text-[var(--amber)] font-semibold',
-    danger: 'bg-[var(--red-soft)] text-[var(--red)] font-semibold',
+    neutral: 'bg-[var(--rail)] text-[var(--muted)] border border-[var(--line)]',
+    accent: 'bg-[var(--accent-soft)] text-[var(--accent-ink)]',
+    success: 'bg-[var(--green-soft)] text-[var(--green)]',
+    warning: 'bg-[var(--amber-soft)] text-[var(--amber)]',
+    danger: 'bg-[var(--red-soft)] text-[var(--red)]',
   }[variant];
 
   return (
@@ -33,4 +33,3 @@ export const Badge: React.FC<BadgeProps> = ({
     </span>
   );
 };
-
