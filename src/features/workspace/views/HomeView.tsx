@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { SampleTask, SAMPLE_TASKS } from '../../../data/sampleTasks';
 import {
@@ -21,6 +21,8 @@ import {
   Plus,
   X,
   ArrowRight,
+  Download,
+  Upload,
 } from 'lucide-react';
 import { DEFAULT_CATEGORIES, type UserCategory } from '../../../data/categories';
 
@@ -40,6 +42,12 @@ export interface HomeViewProps {
   onTaskClick: (task: SampleTask) => void;
   onToggleTask?: (task: SampleTask) => void;
   onNewTaskClick?: () => void;
+  /** Downloads all tasks as a CSV file. */
+  onExportCsv?: () => void;
+  /** Imports tasks from a user-selected CSV file. */
+  onImportCsv?: (file: File) => void;
+  /** Disables the import button while an import is being saved. */
+  isImportingCsv?: boolean;
 }
 
 export type StatusFilter = 'all' | 'today' | 'needsAttention' | 'upcoming' | 'completed';
@@ -58,8 +66,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onTaskClick,
   onToggleTask,
   onNewTaskClick,
+  onExportCsv,
+  onImportCsv,
+  isImportingCsv = false,
 }) => {
   const navigate = useNavigate();
+  const csvInputRef = useRef<HTMLInputElement>(null);
   const location = useLocation();
   const navigationStateStatus = (location.state as { status?: StatusFilter } | null)?.status;
   const effectiveInitialStatus = navigationStateStatus ?? initialStatus;
@@ -442,16 +454,56 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </span>
             </div>
 
-            {onNewTaskClick && (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={onNewTaskClick}
-                className="gap-1.5 shadow-sm text-sm py-2 px-3.5"
-              >
-                <Plus className="w-4 h-4" /> New Task
-              </Button>
-            )}
+            <div className="flex items-center gap-2">
+              {onImportCsv && (
+                <>
+                  <input
+                    ref={csvInputRef}
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    aria-label="Choose CSV file to import"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) onImportCsv(file);
+                      // Reset so choosing the same file again re-triggers the import
+                      e.target.value = '';
+                    }}
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => csvInputRef.current?.click()}
+                    disabled={isImportingCsv}
+                    className="text-sm py-2 px-3.5"
+                    title="Import tasks from a CSV file"
+                  >
+                    <Upload className="w-4 h-4" /> {isImportingCsv ? 'Importing…' : 'Import CSV'}
+                  </Button>
+                </>
+              )}
+              {onExportCsv && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={onExportCsv}
+                  className="text-sm py-2 px-3.5"
+                  title="Download all tasks as a CSV file"
+                >
+                  <Download className="w-4 h-4" /> Export CSV
+                </Button>
+              )}
+              {onNewTaskClick && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={onNewTaskClick}
+                  className="gap-1.5 shadow-sm text-sm py-2 px-3.5"
+                >
+                  <Plus className="w-4 h-4" /> New Task
+                </Button>
+              )}
+            </div>
           </div>
 
           {/* Interactive Filter Bar with "+ Add Filter" Controls */}

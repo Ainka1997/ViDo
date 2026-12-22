@@ -72,7 +72,8 @@ ViDo/
   - `taskFilters.ts`: Pure functions for filtering tasks into *Today*, *Upcoming*, *Needs Attention*, *Completed*, and *Archived*.
   - `calendar.ts`: ISO date helpers, week/month grids, sample calendar events, and event sorting.
   - `analytics.ts`: Weekly/monthly completion stats, target progress, and cumulative monthly roll-ups.
-  - `taskFilters.test.ts`, `calendar.test.ts`, `analytics.test.ts`: Colocated pure-logic tests.
+  - `taskCsv.ts`: Pure CSV export (`tasksToCsv`), validated import (`parseTasksCsv`), and merge-by-id (`mergeImportedTasks`) helpers used by the Tasks view's Import/Export CSV buttons.
+  - `taskFilters.test.ts`, `calendar.test.ts`, `analytics.test.ts`, `taskCsv.test.ts`: Colocated pure-logic tests.
 - **Rules**:
   - Keep functions pure and side-effect free.
   - The deterministic base date for preview fixtures is **Tuesday, 17 November 2026**.
