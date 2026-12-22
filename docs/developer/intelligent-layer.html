@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="A plain-English guide to how ViDo can become smart and personal without using an AI chatbot or LLM.">
+  <title>Intelligent layer plan — ViDo</title>
+  <link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" href="../index.html"><span class="brand-mark">V</span> ViDo <small>An interactive wiki for an interactive to-do</small></a>
+    <nav aria-label="Documentation">
+      <a href="../index.html">Home</a>
+      <a href="../user.html">For users</a>
+      <a href="../developer.html" aria-current="location">For developers</a>
+    </nav>
+  </header>
+
+  <main class="dev-wiki guide-page chapter">
+    <div class="wiki-intro">
+      <a href="../developer.html">Developer guide</a>
+      <h1>Intelligent layer plan</h1>
+      <p class="lead">How ViDo can give helpful nudges, catch overloaded days, and learn your habits &mdash; all in plain English, without needing ChatGPT or an LLM.</p>
+      <div class="plan-tldr">
+        <strong>The short version</strong>
+        ViDo already knows your deadlines, priorities, calendar, and progress notes. Using simple math and rules, it can give you calm, honest, personal suggestions on its own &mdash; free, fast, private, and always asking before changing anything. Technical details are tucked into expandable boxes if you want to dig deeper.
+      </div>
+      <span class="plan-status">Status: Still exploring &middot; No final technical choice locked yet</span>
+    </div>
+
+    <div class="guide-layout">
+      <aside class="guide-outline outline-groups">
+        <details open>
+          <summary>On this page</summary>
+          <nav aria-label="On this page">
+            <a href="#without-llm">Without an AI / LLM?</a>
+            <a href="#no-data">Cold Start (no data yet)</a>
+            <a href="#per-person">4 model structures</a>
+            <a href="#where-it-runs">Browser or server?</a>
+            <a href="#not-annoying">Keeping it helpful</a>
+            <a href="#missing-data">What data is missing?</a>
+            <a href="#rollout">How we roll it out</a>
+            <a href="#decisions">Still to decide</a>
+          </nav>
+        </details>
+        <details open>
+          <summary>Developer’s handbook</summary>
+          <nav aria-label="Developer’s handbook">
+            <a href="contribution.html">Contributing to ViDo</a>
+            <a href="openspec.html">Working with OpenSpec</a>
+            <a href="working-with-agents.html">Working with coding agents</a>
+            <a href="folder-structure.html">Repository structure</a>
+            <a href="intelligent-layer.html" aria-current="page">Intelligent layer plan</a>
+          </nav>
+        </details>
+      </aside>
+
+      <div class="guide-body">
+        <section id="without-llm" class="section">
+          <h2>1. What can ViDo do <em>without</em> an AI chatbot?</h2>
+          <p class="story-lead">A lot more than you might think. Most useful productivity features are really just smart observations about dates, workload, and past habits &mdash; no LLM needed.</p>
+
+          <h3>Day-to-day common-sense checks</h3>
+          <p>These work right away because they only look at what is already on your screen:</p>
+          <div class="story-cards">
+            <div class="story-card">
+              <h3>Catch busy days</h3>
+              <p>Counts how many tasks and meetings land on the same day.</p>
+              <em class="sample">“Thursday has 7 due tasks and 3 meetings. Want to move 2 to Friday?”</em>
+            </div>
+            <div class="story-card">
+              <h3>Spot forgotten tasks</h3>
+              <p>Notices active tasks that haven’t had a progress note in days.</p>
+              <em class="sample">“No update in 5 days — still working on this, or push the date?”</em>
+            </div>
+            <div class="story-card">
+              <h3>Pick what to do first</h3>
+              <p>Ranks tasks using due date, priority, and how long they’ve waited.</p>
+              <em class="sample">“Top 3 focus picks for today” right on your Dashboard.</em>
+            </div>
+            <div class="story-card">
+              <h3>Warn about tight deadlines</h3>
+              <p>Flags tasks due very soon that still have zero progress notes.</p>
+              <em class="sample">“At risk — due in 18 hours, nothing logged yet.”</em>
+            </div>
+            <div class="story-card">
+              <h3>Notice “waiting” notes</h3>
+              <p>Looks for words like <em>blocked</em>, <em>waiting</em>, or <em>pending</em> in your latest log note.</p>
+              <em class="sample">“Looks like you’re waiting on someone — check back tomorrow?”</em>
+            </div>
+            <div class="story-card">
+              <h3>Spot duplicates &amp; summarize</h3>
+              <p>Warns if you already have a similar task, and writes a simple morning recap.</p>
+              <em class="sample">“Yesterday you finished 4 of 5 on time. 2 tasks need a look today.”</em>
+            </div>
+          </div>
+
+          <h3>Learning from your history</h3>
+          <p>Once you’ve finished enough tasks, simple math spots real patterns (the same idea applies to the <strong>1,786-task household dataset</strong> described in <a href="https://github.com/vicharanashala/ViDo/blob/main/Idea.md">Idea.md</a> &mdash; 20 recurring task types, 1,779 completed / 7 incomplete, 966 late vs. 813 on-time):</p>
+          <ul class="simple-checklist">
+            <li><strong>More realistic deadlines:</strong> If tasks like <em>“tax filing”</em> usually take you 4 days, ViDo gently suggests giving yourself 4 days instead of 2.</li>
+            <li><strong>Repeated tasks:</strong> If you add <em>“Pay electricity bill”</em> around every 30 days, ViDo asks if you want to add it again when day 29 rolls around.</li>
+            <li><strong>When you actually get things done:</strong> Learns patterns like <em>“you finish morning tasks on time, while Friday deadlines often slip.”</em></li>
+            <li><strong>Best day &amp; time suggestions:</strong> Uses your completion patterns and open calendar slots to suggest the best time to schedule a new task.</li>
+            <li><strong>On-time confidence forecast:</strong> Looks at your recent pace and remaining weekly load (e.g., <em>“At your current pace, 3 of this week’s 8 tasks may slip.”</em>).</li>
+            <li><strong>Sudden spike alerts (anomaly detection):</strong> Flags unusual weeks (e.g., <em>“Overdue count is 3&times; above your 4-week average.”</em>).</li>
+            <li><strong>Balanced team workload:</strong> Shows a Team Lead when one person has 8 open tasks and another has 2 &mdash; so work gets shared fairly.</li>
+          </ul>
+
+          <h3>Easier typing &amp; search</h3>
+          <ul class="simple-checklist">
+            <li><strong>Smart quick-add:</strong> Type <code>Pay rent Friday 5pm high #personal</code> and ViDo fills in the title, date, time, priority, and category for you automatically.</li>
+            <li><strong>Auto-category &amp; priority suggestions:</strong> As you type, learns which words map to your own categories (like <em>“invoice” &rarr; Work</em>).</li>
+            <li><strong>Better search:</strong> Finds what you meant even with small typos or related words (like searching <em>“bill”</em> and still seeing <em>“electricity payment”</em>).</li>
+            <li><strong>Auto-tagged progress notes:</strong> Automatically marks checkpoint notes as <em>Update</em>, <em>Blocker</em>, <em>Waiting</em>, or <em>Decision</em> without extra clicks.</li>
+          </ul>
+
+          <details class="dev-detail">
+            <summary>So what <em>does</em> need an AI / LLM later?</summary>
+            <p>Only creative, open-ended writing tasks: breaking a vague dream (like <em>“Launch my portfolio website”</em>) into custom steps, writing rich summaries across dozens of long free-form notes, or chatting back and forth about messy text.</p>
+            <p>Think of non-LLM rules as the <strong>reliable engine</strong>, and an LLM later as an <strong>optional add-on</strong> for creative writing.</p>
+          </details>
+        </section>
+
+        <section id="no-data" class="section">
+          <h2>2. The Cold Start problem &mdash; what if a user is brand new?</h2>
+          <p class="story-lead">In machine learning, starting with zero history for a new user is called the <strong>Cold Start</strong> problem. We <strong>don’t guess</strong> or pretend we know their habits. Instead, ViDo moves out of cold start in three honest steps:</p>
+
+          <div class="tracker">
+            <div>
+              <span class="dot sage"></span>
+              <h3>Step 1 · Cold Start (Day 1, 0–9 tasks)</h3>
+              <p>ViDo only uses what’s right on the task (due date, priority, calendar load) plus simple universal checks. Optionally, the user can pick a 10-second preference like <em>“I’m mostly using this for personal / study / work.”</em></p>
+              <p><strong>Says:</strong> <em>“Due tomorrow with no update yet.”</em></p>
+            </div>
+            <div>
+              <span class="dot sand"></span>
+              <h3>Step 2 · Warm Start (10–30 tasks)</h3>
+              <p>Now there’s a small bit of history. ViDo gently blends sensible defaults with your real numbers so one weird late task won’t throw everything off.</p>
+              <p><strong>Says:</strong> <em>“Based on your last 6 Work tasks, you may want an extra day.”</em></p>
+            </div>
+            <div>
+              <span class="dot blue"></span>
+              <h3>Step 3 · Personalized (50+ tasks)</h3>
+              <p>You’re past cold start completely. Predictions rely mostly on <em>your</em> actual rhythm &mdash; realistic deadlines, repeat reminders, and stronger slip warnings.</p>
+              <p><strong>Says:</strong> <em>“Friday deadlines tend to slip for you — start today or shift to Monday?”</em></p>
+            </div>
+          </div>
+
+          <div class="analogy-box">
+            <strong>How Warm Start blends smoothly (no sudden jumps):</strong> At <strong>0 tasks</strong>, ViDo uses 100% baseline defaults. At <strong>~5 finished tasks</strong>, it blends roughly 20% your habits / 80% baseline. By <strong>30+ finished tasks</strong>, ~80%+ comes from <em>your</em> actual history &mdash; so one weird late task never wrecks your suggestions.
+          </div>
+
+          <div class="analogy-box">
+            <strong>Golden rule for Cold Start:</strong> Never show scary numbers like <em>“74% chance you’ll be late”</em> on Day 1. Only show predictions once ViDo has actually earned them &mdash; and always note what they’re based on.
+          </div>
+
+          <p><strong>What about the Demo (<code>/preview</code>)?</strong> The preview uses realistic sample history so visitors can see all three stages immediately, while real accounts start in <strong>Cold Start</strong> and earn personal insights over time.</p>
+        </section>
+
+        <section id="per-person" class="section">
+          <h2>3. The 4 model structures for different people</h2>
+          <p class="story-lead">You don’t run a separate AI server for every user. Instead, there are <strong>4 standard model structures</strong> teams use to make one app feel personal to every person:</p>
+
+          <div class="wiki-table-wrap">
+            <table class="wiki-table">
+              <thead>
+                <tr>
+                  <th>Approach</th>
+                  <th>How It Works</th>
+                  <th>What’s Stored Per User</th>
+                  <th>Pros / Trade-offs</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>1. One Shared Model + Per-User Features</strong><br><small>(most common)</small></td>
+                  <td>One global model learns general patterns (e.g., <em>“tasks with no updates and tight deadlines slip often”</em>). At prediction time, you pass in <strong>that user’s own numbers</strong> (their avg completion time, overdue rate, active load, weekday rate).</td>
+                  <td>Just a small JSON stats row in the DB (~1–2 KB)</td>
+                  <td>Works even with little data, super cheap, one model to maintain, zero cross-user data leakage at inference.</td>
+                </tr>
+                <tr>
+                  <td><strong>2. Global Base Model + Per-User Calibration</strong><br><small>(sweet spot for ViDo!)</small></td>
+                  <td>Start with a shared baseline prediction (e.g., <code>base_risk = 0.45</code>), then adjust it using a tiny per-user offset/multiplier learned from their feedback and history (e.g., <em>“Maya finishes <code>Work</code> tasks 30% faster than baseline, <code>Personal</code> 20% slower”</em>).</td>
+                  <td>Tiny JSON weights / offsets (<code>userId</code> &rarr; category biases, weekday multipliers, Bayesian counters)</td>
+                  <td>Smoothly handles cold start, fast to update in real time after every completed task, <strong>completely explainable</strong>.</td>
+                </tr>
+                <tr>
+                  <td><strong>3. Cohort / Persona Models</strong></td>
+                  <td>Group users by rough usage style (<code>Individual</code>, <code>Household</code>, <code>Student</code>, <code>Team</code>) &mdash; either chosen in Settings or inferred from task mix &mdash; and train <strong>1 model per cohort</strong> (4 models total, not 40,000).</td>
+                  <td>Only their <code>cohortId</code> + personal stats</td>
+                  <td>Better Day-1 defaults than a single global average (a student’s deadline rhythms &ne; a household’s).</td>
+                </tr>
+                <tr>
+                  <td><strong>4. Dedicated Tiny Model Per User</strong></td>
+                  <td>Actually fit a separate tiny classical model (e.g. Logistic Regression, Naive Bayes, or Ridge) on <strong>only that user’s</strong> completed tasks.</td>
+                  <td>Serialized small weight vector (~5–50 KB JSON blob in DB per <code>userId</code>)</td>
+                  <td>Total data isolation (zero shared training needed!) and deeply personal &mdash; only worth triggering once a user has <strong>50–100+ completed tasks</strong>.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="analogy-box">
+            <strong>How these work together &amp; stay up to date:</strong> Personal stats and counters update <strong>instantly (&lt;1 ms)</strong> whenever you finish or update a task &mdash; no heavy retraining needed. If a shared/group model is trained on a dataset later, it only gets retrained <strong>periodically</strong> (for example, weekly or monthly offline).
+          </div>
+
+          <figure class="arch-map">
+            <figcaption>Inside each user’s private notebook (<code>UserIntelligenceProfile</code>)</figcaption>
+            <div class="arch-layer sage"><strong>Trigger</strong><span>Task created, updated, logged, rescheduled, or completed.</span></div>
+            <div class="arch-layer sand"><strong>Stored per <code>userId</code></strong><span><code>readiness</code> (Cold / Warm / Personalized), <code>cohort</code>, <code>categoryStats</code>, <code>weekdayLateRate</code>, <code>keywordCategoryCounts</code>, <code>recurringPatterns</code>, <code>calibrationBias</code>.</span></div>
+            <div class="arch-layer blue"><strong>Output</strong><span>Ranked suggestions + a plain-language reason grounded in that user’s own data.</span></div>
+          </figure>
+
+          <h3>Same task, two completely different people</h3>
+          <p>Suppose both users add <strong>“Prepare monthly report”</strong> &mdash; due in 2 days, no progress notes yet:</p>
+          <div class="compare-two">
+            <div>
+              <span class="tag low">User A · Low risk</span>
+              <p>Usually finishes Work tasks in about 1 day and hits 92% of deadlines on time.</p>
+              <p class="quote">“You usually finish tasks like this on time.”</p>
+            </div>
+            <div>
+              <span class="tag high">User B · High risk</span>
+              <p>Currently has 12 overdue tasks, and Friday deadlines often slip.</p>
+              <p class="quote">“Heavy week and Friday deadlines often slip — start today or push to Monday?”</p>
+            </div>
+          </div>
+
+          <p><strong>Privacy bonus:</strong> Your personal notebook only belongs to your account. Nothing you write or do ever leaks into someone else’s suggestions.</p>
+        </section>
+
+        <section id="where-it-runs" class="section">
+          <h2>4. Does this run in the browser or on the server?</h2>
+          <p class="story-lead">Short answer: <strong>the real learning lives on the server (backend)</strong> for signed-in users, while the browser only handles instant typing helpers and showing the UI.</p>
+
+          <div class="compare-two">
+            <div>
+              <span class="tag low">Server / Backend</span>
+              <p><strong>Saves your private notebook safely.</strong></p>
+              <p>Checks who you are before returning any insight, keeps every device in sync, computes team workload without exposing private tasks, and holds any future AI keys.</p>
+            </div>
+            <div>
+              <span class="tag high">Browser / Frontend</span>
+              <p><strong>Makes the app feel instant.</strong></p>
+              <p>Reads quick-add text as you type (zero waiting), draws the suggestion badges and Accept/Dismiss buttons, and powers the offline <code>/preview</code> demo.</p>
+            </div>
+          </div>
+
+          <details class="dev-detail">
+            <summary>For developers: where in the backend codebase could it live?</summary>
+            <p>Three clean options (all still open): build inside our existing <strong>NestJS TypeScript server</strong> (<code>server/src/intelligence/</code> — zero extra service to run, fast for rules and light stats), add a separate <strong>Python service</strong> inside <code>intelligent-layer/</code> later for heavier scikit-learn models and notebooks, or start with a <strong>frontend-only prototype</strong> (<code>src/data/intelligence/</code>) before adding database persistence. Options 1 and 2 can also coexist cleanly later.</p>
+          </details>
+        </section>
+
+        <section id="not-annoying" class="section">
+          <h2>5. How do we keep it helpful instead of annoying?</h2>
+          <p class="story-lead">Nothing ruins a calm to-do app faster than constant pop-ups or pushy reminders. So we’re setting strict friendliness rules upfront:</p>
+          <ul class="simple-checklist">
+            <li><strong>Always asks, never acts alone:</strong> ViDo never silently moves a deadline, changes priority, or reassigns a teammate. Every tip has <strong>Accept</strong>, <strong>Edit</strong>, or <strong>Dismiss</strong>.</li>
+            <li><strong>Says why:</strong> No mysterious scores. Every badge explains the exact reason in one sentence.</li>
+            <li><strong>Quiet limit:</strong> Show at most 2–3 nudges on the Dashboard at once &mdash; no nagging pop-up modals.</li>
+            <li><strong>Respects “No thanks” (with a safety net):</strong> Dismissing a tip on a task won’t keep pestering you about that same task &mdash; but genuinely overdue items never silently disappear just because warnings were dismissed before.</li>
+            <li><strong>Safe fallback:</strong> If the intelligence layer is ever turned off or fails, regular tasks, calendar, and teams keep working normally with zero errors.</li>
+            <li><strong>Kind tone:</strong> Never guilt-trip the user. Say <em>“3 tasks overlap Thursday — shift one?”</em> instead of <em>“You’re falling behind.”</em></li>
+            <li><strong>Fair for teams:</strong> Team insights help balance heavy workloads &mdash; <strong>never</strong> “slowest person” rankings or spying on private tasks.</li>
+            <li><strong>Easy off-switch &amp; transparency:</strong> Just like the optional <strong>Daily Goal</strong> plugin, users get toggles in Settings, a <em>“What ViDo has learned”</em> view showing their readiness stage and patterns, and a <strong>Reset learned data</strong> button anytime.</li>
+          </ul>
+        </section>
+
+        <section id="missing-data" class="section">
+          <h2>6. What small pieces of data are we missing right now?</h2>
+          <p class="story-lead">ViDo already tracks titles, dates, priorities, and checkpoint notes. Adding just a few small optional details later will make suggestions way sharper:</p>
+          <ul class="simple-checklist">
+            <li><strong>How many times a task was postponed:</strong> Pushing a task back 3 times is a huge clue it might slip again.</li>
+            <li><strong>Quick size / effort (<code>S / M / L</code>):</strong> Helps tell a 5-minute errand apart from a 2-day project.</li>
+            <li><strong>User reactions (Accept / Dismiss):</strong> Lets ViDo know which tips actually helped and which felt like noise.</li>
+            <li><strong>Optional checkpoint tag:</strong> Quick labels like <em>Blocker</em> or <em>Waiting</em> are cleaner than guessing from words.</li>
+            <li><strong>Recurring task link:</strong> Connects repeated tasks cleanly even if you slightly rename them.</li>
+            <li><strong>Vacation / pause days:</strong> So taking a week off doesn’t look like a sudden streak of late tasks.</li>
+          </ul>
+        </section>
+
+        <section id="rollout" class="section">
+          <h2>7. How we’ll roll it out safely</h2>
+          <p class="story-lead">Instead of turning everything on at once, we build and test in small, safe steps:</p>
+          <div class="plan-phases">
+            <div><strong>Step 1</strong><span>Add small signals</span><p>Track postponements and whether users click Accept or Dismiss.</p></div>
+            <div><strong>Step 2</strong><span>Test quietly</span><p>Run predictions behind the scenes first to check if they make sense.</p></div>
+            <div><strong>Step 3</strong><span>Gentle hints</span><p>Show subtle badges with short explanations you can dismiss.</p></div>
+            <div><strong>Step 4</strong><span>One-click actions</span><p>Let users Accept, Edit, or Dismiss right from the Dashboard.</p></div>
+            <div><strong>Step 5</strong><span>Learn habits</span><p>Add dataset-backed models and personal calibration over time.</p></div>
+            <div><strong>Step 6</strong><span>Optional AI later</span><p>Plug in an LLM for creative subtasks using the exact same UI.</p></div>
+          </div>
+
+          <p><strong>How will we know it’s actually good?</strong> Simply watch two things: are users clicking <em>Accept</em> instead of <em>Dismiss</em>, and are more tasks getting finished on time? Plus, if life changes (a new job or finished semester), old habits fade out automatically &mdash; and every user’s learned profile can be rebuilt cleanly from scratch.</p>
+
+          <details class="dev-detail">
+            <summary>For developers: technical evaluation &amp; unified <code>Insight</code> shape</summary>
+            <p><strong>Evaluation:</strong> Always benchmark ML against a dumb rule baseline (like <em>“due &lt; 24h = High”</em>). Track Precision/Recall/ROC-AUC and calibration (Brier score) for late risk, MAE in days for deadlines, and &plusmn;N-day hit rate for recurring tasks.</p>
+            <p><strong>One shared output shape:</strong> Rules, statistics, ML models, and any future LLM all emit the exact same <code>Insight</code> object so the UI never has to be rewritten:</p>
+            <pre><code>export interface Insight {
+  id: string;
+  scope: 'personal' | 'team';
+  type:
+    | 'deadline_risk' | 'priority_suggestion' | 'focus_pick'
+    | 'stale_task' | 'overload_warning' | 'follow_up_prompt'
+    | 'duplicate_warning' | 'recurring_prediction'
+    | 'deadline_recommendation' | 'workload_balance' | 'briefing';
+  targetTaskId?: string;
+  title: string;
+  reason: string;              // Plain-language explanation
+  confidence: number;          // 0..1
+  readiness: 'cold' | 'warming' | 'personalized';
+  source: 'rule' | 'statistical' | 'ml' | 'llm';
+  suggestedAction?: {
+    kind: string;
+    payload: Record&lt;string, unknown&gt;;
+  };
+  status: 'active' | 'accepted' | 'dismissed' | 'snoozed';
+  expiresAt?: string;
+}</code></pre>
+            <p><a href="https://github.com/vicharanashala/ViDo/blob/main/intelligent-layer/PLAN.md">View the full engineering Markdown in <code>intelligent-layer/PLAN.md</code> &rarr;</a></p>
+          </details>
+        </section>
+
+        <section id="decisions" class="section">
+          <h2>8. What we still need to decide</h2>
+          <p>Nothing is locked in yet. When we’re ready to start building, these are the choices to make:</p>
+          <ul class="simple-checklist">
+            <li><strong>Where to start first?</strong> Common-sense risk checks &amp; briefing, experiments on the household dataset, or smart quick-add typing?</li>
+            <li><strong>Where does the code live first?</strong> Inside the existing NestJS server, in a separate Python service, or as a small frontend prototype?</li>
+            <li><strong>Where should the sample dataset live?</strong> A local CSV file inside <code>intelligent-layer/data/</code> (kept out of Git if private).</li>
+            <li><strong>Should suggestions start on or off?</strong> Off by default like <em>Daily Goal</em>, or gentle Step-1 hints on by default?</li>
+            <li><strong>Any AI / LLM later?</strong> None for now, or Gemini / OpenAI / local Ollama down the road.</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <a href="../index.html">ViDo documentation</a>
+    <span>Thoughtful tools to get your work from “doing” to “done”.</span>
+  </footer>
+  <script src="../guide.js"></script>
+</body>
+</html>
