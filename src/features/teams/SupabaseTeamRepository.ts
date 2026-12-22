@@ -7,7 +7,33 @@ import {
   TeamTask,
   UserProfile,
   MilestoneStatus,
+  PendingTeamTaskDeletion,
 } from './types';
+
+const TEAM_TASK_UNDO_WINDOW_MS = 60_000;
+
+function mapSupabaseTeamTask(task: any): TeamTask {
+  return {
+    id: task.id,
+    teamId: task.team_id,
+    milestoneId: task.milestone_id,
+    title: task.title,
+    description: task.description,
+    deadline: task.deadline,
+    priority: task.priority,
+    status: task.status,
+    progress: task.progress,
+    assigneeId: task.assignee_id,
+    assigneeName: task.assignee_name,
+    assigneeEmail: task.assignee_email,
+    leadId: task.lead_id,
+    checkpoints: task.checkpoints || [],
+    createdAt: task.created_at,
+    completedAt: task.completed_at || undefined,
+    deletedAt: task.deleted_at || undefined,
+    deletionToken: task.deletion_token || undefined,
+  };
+}
 
 export class SupabaseTeamRepository implements TeamRepository {
   private client: SupabaseClient;
@@ -314,9 +340,13 @@ export class SupabaseTeamRepository implements TeamRepository {
     const { data, error } = await this.client
       .from('team_tasks')
       .select('*')
-      .eq('team_id', teamId);
+      .eq('team_id', teamId)
+      .is('deleted_at', null);
 
-    if (error || !data) return [];
+    if (error) {
+      throw new Error(`Failed to load team tasks: ${error.message}`);
+    }
+    if (!data) return [];
 
     return data.map((t: any) => ({
       id: t.id,
@@ -336,6 +366,156 @@ export class SupabaseTeamRepository implements TeamRepository {
       createdAt: t.created_at,
       completedAt: t.completed_at,
     }));
+  }
+
+  async getPendingTeamTaskDeletions(
+    teamId: string,
+    userId: string
+  ): Promise<PendingTeamTaskDeletion[]> {
+    await this.assertTeamLead(teamId, userId);
+    const cutoff = new Date(Date.now() - TEAM_TASK_UNDO_WINDOW_MS).toISOString();
+    const { error: purgeError } = await this.client
+      .from('team_tasks')
+      .delete()
+      .eq('team_id', teamId)
+      .lte('deleted_at', cutoff);
+    if (purgeError) {
+      throw new Error(`Failed to purge expired task deletions: ${purgeError.message}`);
+    }
+
+    const { data, error } = await this.client
+      .from('team_tasks')
+      .select('*')
+      .eq('team_id', teamId)
+      .gt('deleted_at', cutoff)
+      .not('deletion_token', 'is', null)
+      .order('deleted_at', { ascending: false });
+
+    if (error) {
+      throw new Error(`Failed to load pending task deletions: ${error.message}`);
+    }
+    return (data || []).map((task: any) => ({
+      task: mapSupabaseTeamTask(task),
+      deletedAt: task.deleted_at,
+      undoExpiresAt: new Date(
+        Date.parse(task.deleted_at) + TEAM_TASK_UNDO_WINDOW_MS
+      ).toISOString(),
+      deletionToken: task.deletion_token,
+    }));
+  }
+
+  async deleteTeamTask(
+    taskId: string,
+    userId: string
+  ): Promise<PendingTeamTaskDeletion> {
+    const { data: existing, error: loadError } = await this.client
+      .from('team_tasks')
+      .select('*')
+      .eq('id', taskId)
+      .single();
+
+    if (loadError || !existing) {
+      throw new Error(`Failed to load team task: ${loadError?.message || 'Task not found'}`);
+    }
+    await this.assertTeamLead(existing.team_id, userId);
+    const cutoff = new Date(Date.now() - TEAM_TASK_UNDO_WINDOW_MS).toISOString();
+    const { error: purgeError } = await this.client
+      .from('team_tasks')
+      .delete()
+      .eq('team_id', existing.team_id)
+      .lte('deleted_at', cutoff);
+    if (purgeError) {
+      throw new Error(`Failed to purge expired task deletions: ${purgeError.message}`);
+    }
+
+    if (existing.deleted_at && existing.deletion_token) {
+      if (Date.now() >= Date.parse(existing.deleted_at) + TEAM_TASK_UNDO_WINDOW_MS) {
+        throw new Error('The undo window has expired');
+      }
+      return {
+        task: mapSupabaseTeamTask(existing),
+        deletedAt: existing.deleted_at,
+        undoExpiresAt: new Date(
+          Date.parse(existing.deleted_at) + TEAM_TASK_UNDO_WINDOW_MS
+        ).toISOString(),
+        deletionToken: existing.deletion_token,
+      };
+    }
+
+    const deletedAt = new Date().toISOString();
+    const deletionToken = crypto.randomUUID();
+    const { data, error } = await this.client
+      .from('team_tasks')
+      .update({ deleted_at: deletedAt, deletion_token: deletionToken })
+      .eq('id', taskId)
+      .is('deleted_at', null)
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      throw new Error(`Failed to delete team task: ${error?.message || 'Task not found'}`);
+    }
+    return {
+      task: mapSupabaseTeamTask(data),
+      deletedAt,
+      undoExpiresAt: new Date(
+        Date.parse(deletedAt) + TEAM_TASK_UNDO_WINDOW_MS
+      ).toISOString(),
+      deletionToken,
+    };
+  }
+
+  async restoreTeamTask(
+    taskId: string,
+    deletionToken: string,
+    userId: string
+  ): Promise<TeamTask> {
+    const { data: existing, error: loadError } = await this.client
+      .from('team_tasks')
+      .select('team_id, deleted_at, deletion_token')
+      .eq('id', taskId)
+      .single();
+
+    if (loadError || !existing) {
+      throw new Error(`Failed to load team task: ${loadError?.message || 'Task not found'}`);
+    }
+    await this.assertTeamLead(existing.team_id, userId);
+    if (!existing.deleted_at || existing.deletion_token !== deletionToken) {
+      throw new Error('Invalid deletion token');
+    }
+    const cutoff = new Date(Date.now() - TEAM_TASK_UNDO_WINDOW_MS).toISOString();
+    if (Date.parse(existing.deleted_at) <= Date.now() - TEAM_TASK_UNDO_WINDOW_MS) {
+      throw new Error('The undo window has expired');
+    }
+
+    const { data, error } = await this.client
+      .from('team_tasks')
+      .update({ deleted_at: null, deletion_token: null })
+      .eq('id', taskId)
+      .eq('deletion_token', deletionToken)
+      .gt('deleted_at', cutoff)
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      throw new Error(`Failed to restore team task: ${error?.message || 'Task is no longer available'}`);
+    }
+    return mapSupabaseTeamTask(data);
+  }
+
+  private async assertTeamLead(teamId: string, userId: string): Promise<void> {
+    const { data, error } = await this.client
+      .from('teams')
+      .select('lead_id')
+      .eq('id', teamId)
+      .single();
+
+    if (error || !data) {
+      throw new Error(`Failed to verify Team Lead: ${error?.message || 'Team not found'}`);
+    }
+    if (data.lead_id !== userId) {
+      throw new Error('Permission denied: Only the Team Lead can delete or restore tasks');
+    }
   }
 
   async createTeamTask(

@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
   Param,
   Body,
   UseGuards,
@@ -23,6 +24,14 @@ export class TasksController {
     @CurrentUser() user: AuthenticatedUser
   ) {
     return this.tasksService.getTeamTasks(teamId, user);
+  }
+
+  @Get('teams/:teamId/tasks/deleted')
+  async getPendingTaskDeletions(
+    @Param('teamId') teamId: string,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    return this.tasksService.getPendingTaskDeletions(teamId, user);
   }
 
   @Post('teams/:teamId/tasks')
@@ -46,5 +55,22 @@ export class TasksController {
       body.checkpointNote,
       user
     );
+  }
+
+  @Delete('tasks/:id')
+  async deleteTask(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    return this.tasksService.deleteTeamTask(id, user);
+  }
+
+  @Post('tasks/:id/restore')
+  async restoreTask(
+    @Param('id') id: string,
+    @Body() body: { deletionToken: string },
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    return this.tasksService.restoreTeamTask(id, body.deletionToken, user);
   }
 }

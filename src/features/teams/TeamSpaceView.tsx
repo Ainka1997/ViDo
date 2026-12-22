@@ -9,7 +9,14 @@ import {
   Flag,
 } from 'lucide-react';
 import { getTeamRepository } from './teamRepository';
-import { Team, TeamMilestone, TeamTask, UserProfile, MilestoneStatus } from './types';
+import {
+  Team,
+  TeamMilestone,
+  TeamTask,
+  UserProfile,
+  MilestoneStatus,
+  PendingTeamTaskDeletion,
+} from './types';
 import { TeamHeader, MilestoneRoadmap } from './MilestoneRoadmap';
 import { TeamTaskRow } from './TeamTaskRow';
 import { TeamTaskCreateModal } from './TeamTaskCreateModal';
@@ -29,6 +36,13 @@ export const TeamSpaceView: React.FC<TeamSpaceViewProps> = ({
   const [team, setTeam] = useState<Team | null>(null);
   const [milestones, setMilestones] = useState<TeamMilestone[]>([]);
   const [tasks, setTasks] = useState<TeamTask[]>([]);
+  const [pendingDeletions, setPendingDeletions] = useState<
+    PendingTeamTaskDeletion[]
+  >([]);
+  const [restoringTaskIds, setRestoringTaskIds] = useState<Set<string>>(
+    new Set()
+  );
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,6 +74,11 @@ export const TeamSpaceView: React.FC<TeamSpaceViewProps> = ({
       setTeam(loadedTeam);
       setMilestones(loadedMilestones);
       setTasks(loadedTasks);
+      const loadedDeletions =
+        loadedTeam.leadId === currentUser.id
+          ? await repo.getPendingTeamTaskDeletions(teamId, currentUser.id)
+          : [];
+      setPendingDeletions(loadedDeletions);
     } catch (err: any) {
       setError(err?.message || 'Failed to load team workspace');
     } finally {
@@ -74,7 +93,30 @@ export const TeamSpaceView: React.FC<TeamSpaceViewProps> = ({
     };
     window.addEventListener('focus', handleFocus);
     return () => window.removeEventListener('focus', handleFocus);
-  }, [teamId]);
+  }, [teamId, currentUser.id]);
+
+  useEffect(() => {
+    if (pendingDeletions.length === 0) return;
+    const nextExpiry = Math.min(
+      ...pendingDeletions.map((deletion) =>
+        Date.parse(deletion.undoExpiresAt)
+      )
+    );
+    const timeout = window.setTimeout(() => {
+      setPendingDeletions((current) =>
+        current.filter(
+          (deletion) => Date.parse(deletion.undoExpiresAt) > Date.now()
+        )
+      );
+    }, Math.max(0, nextExpiry - Date.now()) + 10);
+    return () => window.clearTimeout(timeout);
+  }, [pendingDeletions]);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timeout = window.setTimeout(() => setToastMessage(null), 3000);
+    return () => window.clearTimeout(timeout);
+  }, [toastMessage]);
 
   if (loading) {
     return (
@@ -119,6 +161,47 @@ export const TeamSpaceView: React.FC<TeamSpaceViewProps> = ({
   const handleUpdateProgress = async (taskId: string, progress: number, note?: string) => {
     const updated = await repo.updateTeamTaskProgress(taskId, progress, note, currentUser);
     setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+  };
+
+  const handleDeleteTask = async (task: TeamTask) => {
+    const deletion = await repo.deleteTeamTask(task.id, currentUser.id);
+    setTasks((current) => current.filter((item) => item.id !== task.id));
+    setPendingDeletions((current) => [
+      deletion,
+      ...current.filter((item) => item.task.id !== task.id),
+    ]);
+  };
+
+  const handleRestoreDeletion = async (
+    deletion: PendingTeamTaskDeletion
+  ) => {
+    setRestoringTaskIds((current) => new Set(current).add(deletion.task.id));
+    try {
+      const restoredTask = await repo.restoreTeamTask(
+        deletion.task.id,
+        deletion.deletionToken,
+        currentUser.id
+      );
+      setPendingDeletions((current) =>
+        current.filter((item) => item.task.id !== deletion.task.id)
+      );
+      setTasks((current) =>
+        [restoredTask, ...current.filter((task) => task.id !== restoredTask.id)]
+          .sort(
+            (left, right) =>
+              Date.parse(right.createdAt) - Date.parse(left.createdAt)
+          )
+      );
+      setToastMessage(`“${restoredTask.title}” restored.`);
+    } catch (err: any) {
+      setToastMessage(err?.message || 'Unable to restore the task.');
+    } finally {
+      setRestoringTaskIds((current) => {
+        const next = new Set(current);
+        next.delete(deletion.task.id);
+        return next;
+      });
+    }
   };
 
   // Filtering Logic
@@ -280,6 +363,7 @@ export const TeamSpaceView: React.FC<TeamSpaceViewProps> = ({
                   currentUser={currentUser}
                   isLead={isLead}
                   onUpdateProgress={handleUpdateProgress}
+                  onDeleteTask={isLead ? handleDeleteTask : undefined}
                 />
               );
             })
@@ -312,6 +396,41 @@ export const TeamSpaceView: React.FC<TeamSpaceViewProps> = ({
             onTaskCreated={handleTaskCreated}
           />
         </>
+      )}
+
+      {(pendingDeletions.length > 0 || toastMessage) && (
+        <div className="fixed bottom-6 right-6 z-50 flex max-h-[70vh] w-[min(24rem,calc(100vw-3rem))] flex-col gap-2 overflow-y-auto">
+          {pendingDeletions.map((deletion) => (
+            <div
+              key={deletion.task.id}
+              role="status"
+              aria-live="polite"
+              className="flex items-center justify-between gap-3 rounded-xl border border-white/20 bg-[var(--dark)] px-4 py-3 text-white shadow-2xl"
+            >
+              <p className="min-w-0 text-xs font-medium text-gray-100">
+                “{deletion.task.title}” deleted
+              </p>
+              <button
+                type="button"
+                aria-label={`Undo deletion of ${deletion.task.title}`}
+                disabled={restoringTaskIds.has(deletion.task.id)}
+                onClick={() => void handleRestoreDeletion(deletion)}
+                className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-white underline decoration-white/60 underline-offset-2 hover:text-[var(--accent-soft)] disabled:cursor-wait disabled:opacity-60"
+              >
+                {restoringTaskIds.has(deletion.task.id) ? 'Restoring…' : 'Undo'}
+              </button>
+            </div>
+          ))}
+          {toastMessage && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-xl border border-white/20 bg-[var(--dark)] px-4 py-3 text-xs text-white shadow-2xl"
+            >
+              {toastMessage}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

@@ -10,8 +10,13 @@ import {
   MessageSquare,
   Send,
   AlertCircle,
+  Trash2,
 } from 'lucide-react';
-import { TeamTask, TeamMilestone, UserProfile } from './types';
+import {
+  TeamTask,
+  TeamMilestone,
+  UserProfile,
+} from './types';
 import { Button } from '../../components/ui';
 
 export interface TeamTaskRowProps {
@@ -20,6 +25,7 @@ export interface TeamTaskRowProps {
   currentUser: UserProfile;
   isLead: boolean;
   onUpdateProgress?: (taskId: string, progress: number, note?: string) => Promise<void>;
+  onDeleteTask?: (task: TeamTask) => Promise<void>;
 }
 
 export const TeamTaskRow: React.FC<TeamTaskRowProps> = ({
@@ -28,8 +34,11 @@ export const TeamTaskRow: React.FC<TeamTaskRowProps> = ({
   currentUser,
   isLead,
   onUpdateProgress,
+  onDeleteTask,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [selectedProgress, setSelectedProgress] = useState(task.progress);
   const [checkpointNote, setCheckpointNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -73,6 +82,20 @@ export const TeamTaskRow: React.FC<TeamTaskRowProps> = ({
       setError(err?.message || 'Failed to add checkpoint');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!onDeleteTask) return;
+    try {
+      setIsDeleting(true);
+      setError(null);
+      await onDeleteTask(task);
+      setIsConfirmingDelete(false);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to delete task');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -202,8 +225,55 @@ export const TeamTaskRow: React.FC<TeamTaskRowProps> = ({
           >
             {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </button>
+          {isLead && onDeleteTask && (
+            <button
+              type="button"
+              onClick={() => setIsConfirmingDelete(true)}
+              className="p-1.5 rounded-lg border border-[var(--line)] hover:bg-[var(--red)]/10 text-[var(--muted)] hover:text-[var(--red)] transition-colors cursor-pointer"
+              aria-label={`Delete ${task.title}`}
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
+
+      {isConfirmingDelete && (
+        <div
+          role="alertdialog"
+          aria-label={`Confirm deletion of ${task.title}`}
+          className="mt-4 flex flex-col gap-3 rounded-xl border border-[var(--red)]/30 bg-[var(--red)]/5 p-3 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p className="text-xs text-[var(--ink)]">
+            Delete “{task.title}”? You can undo this for about one minute.
+          </p>
+          <div className="flex shrink-0 justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isDeleting}
+              onClick={() => setIsConfirmingDelete(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              disabled={isDeleting}
+              onClick={() => void handleDelete()}
+            >
+              {isDeleting ? 'Deleting…' : 'Delete task'}
+            </Button>
+          </div>
+        </div>
+      )}
+      {error && !isExpanded && (
+        <p role="alert" className="mt-2 text-xs text-[var(--red)]">
+          {error}
+        </p>
+      )}
 
       {/* Expanded Controls & Checkpoints */}
       {isExpanded && (

@@ -162,4 +162,38 @@ describe('TeamTaskRow', () => {
     expect(screen.queryByRole('button', { name: /^50%/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /log checkpoint/i })).not.toBeInTheDocument();
   });
+
+  it('requires Team Lead confirmation before deleting a task', async () => {
+    const handleDeleteTask = vi.fn().mockResolvedValue(undefined);
+    render(
+      <TeamTaskRow
+        task={mockTask}
+        currentUser={leadUser}
+        isLead
+        onDeleteTask={handleDeleteTask}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /delete design high-scale schema/i }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/undo this for about one minute/i);
+    expect(handleDeleteTask).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /delete task/i }));
+    await waitFor(() => expect(handleDeleteTask).toHaveBeenCalledWith(mockTask));
+  });
+
+  it('does not show Team Task deletion controls to non-lead members', () => {
+    render(
+      <TeamTaskRow
+        task={mockTask}
+        currentUser={otherMember}
+        isLead={false}
+        onDeleteTask={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.queryByRole('button', { name: /delete design high-scale schema/i })
+    ).not.toBeInTheDocument();
+  });
 });

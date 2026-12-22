@@ -5,9 +5,44 @@ import {
   TeamTask,
   UserProfile,
   MilestoneStatus,
+  PendingTeamTaskDeletion,
 } from './types';
 import { TeamRepository } from './teamRepository';
 import { getFirebaseInstance } from '../auth/firebase';
+
+function normalizeTeamTask(task: any): TeamTask {
+  return {
+    ...task,
+    createdAt:
+      typeof task.createdAt === 'string'
+        ? task.createdAt
+        : new Date(task.createdAt).toISOString(),
+    completedAt: task.completedAt
+      ? typeof task.completedAt === 'string'
+        ? task.completedAt
+        : new Date(task.completedAt).toISOString()
+      : undefined,
+    deletedAt: task.deletedAt
+      ? typeof task.deletedAt === 'string'
+        ? task.deletedAt
+        : new Date(task.deletedAt).toISOString()
+      : undefined,
+    checkpoints: (task.checkpoints || []).map((checkpoint: any) => ({
+      ...checkpoint,
+      timestamp:
+        typeof checkpoint.timestamp === 'string'
+          ? checkpoint.timestamp
+          : new Date(checkpoint.timestamp).toISOString(),
+    })),
+  };
+}
+
+function normalizePendingDeletion(deletion: any): PendingTeamTaskDeletion {
+  return {
+    ...deletion,
+    task: normalizeTeamTask(deletion.task),
+  };
+}
 
 export class NestJsTeamRepository implements TeamRepository {
   private baseUrl: string;
@@ -188,15 +223,58 @@ export class NestJsTeamRepository implements TeamRepository {
       throw new Error(`Failed to load tasks: ${res.statusText}`);
     }
     const data = await res.json();
-    return data.map((task: any) => ({
-      ...task,
-      createdAt: typeof task.createdAt === 'string' ? task.createdAt : new Date(task.createdAt).toISOString(),
-      completedAt: task.completedAt ? (typeof task.completedAt === 'string' ? task.completedAt : new Date(task.completedAt).toISOString()) : undefined,
-      checkpoints: (task.checkpoints || []).map((cp: any) => ({
-        ...cp,
-        timestamp: typeof cp.timestamp === 'string' ? cp.timestamp : new Date(cp.timestamp).toISOString(),
-      })),
-    }));
+    return data.map(normalizeTeamTask);
+  }
+
+  async getPendingTeamTaskDeletions(
+    teamId: string,
+    _userId: string
+  ): Promise<PendingTeamTaskDeletion[]> {
+    const headers = await this.getHeaders();
+    const res = await fetch(
+      `${this.baseUrl}/api/teams/${teamId}/tasks/deleted`,
+      { headers }
+    );
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || 'Failed to load pending task deletions');
+    }
+    const data = await res.json();
+    return data.map(normalizePendingDeletion);
+  }
+
+  async deleteTeamTask(
+    taskId: string,
+    _userId: string
+  ): Promise<PendingTeamTaskDeletion> {
+    const headers = await this.getHeaders();
+    const res = await fetch(`${this.baseUrl}/api/tasks/${taskId}`, {
+      method: 'DELETE',
+      headers,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || 'Failed to delete team task');
+    }
+    return normalizePendingDeletion(await res.json());
+  }
+
+  async restoreTeamTask(
+    taskId: string,
+    deletionToken: string,
+    _userId: string
+  ): Promise<TeamTask> {
+    const headers = await this.getHeaders();
+    const res = await fetch(`${this.baseUrl}/api/tasks/${taskId}/restore`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ deletionToken }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || 'Failed to restore team task');
+    }
+    return normalizeTeamTask(await res.json());
   }
 
   async createTeamTask(

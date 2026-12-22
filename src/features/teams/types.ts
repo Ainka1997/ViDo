@@ -81,4 +81,13 @@ export interface TeamTask {
   checkpoints: TeamTaskCheckpoint[];
   createdAt: string;
   completedAt?: string;
+  deletedAt?: string;
+  deletionToken?: string;
+}
+
+export interface PendingTeamTaskDeletion {
+  task: TeamTask;
+  deletedAt: string;
+  undoExpiresAt: string;
+  deletionToken: string;
 }

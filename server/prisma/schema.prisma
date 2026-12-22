@@ -78,7 +78,11 @@ model TeamTask {
   leadId        String
   createdAt     DateTime         @default(now())
   completedAt   DateTime?
+  deletedAt     DateTime?
+  deletionToken String?
   checkpoints   TaskCheckpoint[]
+
+  @@index([deletedAt])
 }
 
 model TaskCheckpoint {

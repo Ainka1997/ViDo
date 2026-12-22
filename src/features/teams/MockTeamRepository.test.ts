@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { MockTeamRepository } from './MockTeamRepository';
 
 describe('MockTeamRepository', () => {
@@ -129,5 +129,75 @@ describe('MockTeamRepository', () => {
     expect(updated.status).toBe('completed');
     expect(updated.checkpoints).toHaveLength(1);
     expect(updated.checkpoints[0].note).toBe('All tests passing cleanly');
+  });
+
+  it('allows only the Team Lead to delete and restore a task within the undo window', async () => {
+    const task = await repo.createTeamTask({
+      teamId: 'team-alpha-launch',
+      title: 'Task to delete',
+      deadline: '2026-11-29',
+      priority: 'medium',
+      status: 'active',
+      progress: 25,
+      assigneeId: 'demo-user-uid',
+      assigneeName: 'Demo User',
+      assigneeEmail: 'demo@vido.app',
+      leadId: 'sarah-chen-uid',
+    });
+
+    await expect(
+      repo.deleteTeamTask(task.id, 'demo-user-uid')
+    ).rejects.toThrow(/only the team lead/i);
+
+    const deletion = await repo.deleteTeamTask(task.id, 'sarah-chen-uid');
+    expect(Date.parse(deletion.undoExpiresAt) - Date.parse(deletion.deletedAt)).toBe(60_000);
+    expect(await repo.getTeamTasks('team-alpha-launch')).not.toContainEqual(
+      expect.objectContaining({ id: task.id })
+    );
+    expect(
+      await repo.getPendingTeamTaskDeletions('team-alpha-launch', 'sarah-chen-uid')
+    ).toContainEqual(expect.objectContaining({ task: expect.objectContaining({ id: task.id }) }));
+    await expect(
+      repo.getPendingTeamTaskDeletions('team-alpha-launch', 'demo-user-uid')
+    ).rejects.toThrow(/only the team lead/i);
+    await expect(
+      repo.restoreTeamTask(task.id, 'invalid-token', 'sarah-chen-uid')
+    ).rejects.toThrow(/invalid deletion token/i);
+
+    const restored = await repo.restoreTeamTask(
+      task.id,
+      deletion.deletionToken,
+      'sarah-chen-uid'
+    );
+    expect(restored.progress).toBe(25);
+    expect((await repo.getTeamTasks('team-alpha-launch')).some((item) => item.id === task.id)).toBe(true);
+  });
+
+  it('rejects restoration after the one-minute undo window expires', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-08T12:00:00.000Z'));
+
+    try {
+      const task = await repo.createTeamTask({
+        teamId: 'team-alpha-launch',
+        title: 'Expired deletion',
+        deadline: '2026-11-29',
+        priority: 'low',
+        status: 'active',
+        progress: 0,
+        leadId: 'sarah-chen-uid',
+      });
+      const deletion = await repo.deleteTeamTask(task.id, 'sarah-chen-uid');
+      vi.advanceTimersByTime(60_001);
+
+      await expect(
+        repo.restoreTeamTask(task.id, deletion.deletionToken, 'sarah-chen-uid')
+      ).rejects.toThrow(/undo window has expired/i);
+      expect(await repo.getTeamTasks('team-alpha-launch')).not.toContainEqual(
+        expect.objectContaining({ id: task.id })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

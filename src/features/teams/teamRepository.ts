@@ -5,6 +5,7 @@ import {
   TeamTask,
   UserProfile,
   MilestoneStatus,
+  PendingTeamTaskDeletion,
 } from './types';
 import { MockTeamRepository } from './MockTeamRepository';
 import { SupabaseTeamRepository } from './SupabaseTeamRepository';
@@ -39,6 +40,19 @@ export interface TeamRepository {
     status: MilestoneStatus
   ): Promise<TeamMilestone>;
   getTeamTasks(teamId: string): Promise<TeamTask[]>;
+  getPendingTeamTaskDeletions(
+    teamId: string,
+    userId: string
+  ): Promise<PendingTeamTaskDeletion[]>;
+  deleteTeamTask(
+    taskId: string,
+    userId: string
+  ): Promise<PendingTeamTaskDeletion>;
+  restoreTeamTask(
+    taskId: string,
+    deletionToken: string,
+    userId: string
+  ): Promise<TeamTask>;
   createTeamTask(
     task: Omit<TeamTask, 'id' | 'createdAt' | 'checkpoints'>
   ): Promise<TeamTask>;

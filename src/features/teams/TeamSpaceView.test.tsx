@@ -107,5 +107,25 @@ describe('TeamSpaceView', () => {
     expect(screen.getByText(/^member$/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /invite member/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /create task/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /^delete /i })
+    ).not.toBeInTheDocument();
+  });
+
+  it('hides a deleted task and restores it using the Undo action', async () => {
+    const taskTitle = 'Design Google OAuth identity flow';
+    render(<TeamSpaceView teamId="team-alpha-launch" currentUser={leadUser} />);
+
+    await screen.findByText(taskTitle);
+    fireEvent.click(screen.getByRole('button', { name: `Delete ${taskTitle}` }));
+    fireEvent.click(screen.getByRole('button', { name: /delete task/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: taskTitle })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: `Undo deletion of ${taskTitle}` })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: `Undo deletion of ${taskTitle}` }));
+    expect(await screen.findByRole('heading', { name: taskTitle })).toBeInTheDocument();
   });
 });
