@@ -136,6 +136,102 @@ describe('CalendarView', () => {
       })
     );
   });
+
+  describe('rescheduling tasks', () => {
+    function createDataTransfer() {
+      const store = new Map<string, string>();
+      return {
+        setData: (type: string, value: string) => store.set(type, value),
+        getData: (type: string) => store.get(type) ?? '',
+        effectAllowed: 'all',
+        dropEffect: 'none',
+      };
+    }
+
+    function taskTile(title: string) {
+      return screen.getByRole('button', { name: `Task: ${title}` }).parentElement as HTMLElement;
+    }
+
+    it('moves a task to another day when its tile is dropped there', () => {
+      const onRescheduleTask = vi.fn();
+      renderCalendar({ onRescheduleTask });
+
+      const tile = taskTile('Unique planning task');
+      expect(tile).toHaveAttribute('draggable', 'true');
+
+      const dataTransfer = createDataTransfer();
+      const targetDay = screen.getByRole('region', { name: 'Thu, 19 November 2026' });
+      fireEvent.dragStart(tile, { dataTransfer });
+      fireEvent.dragOver(targetDay, { dataTransfer });
+      expect(targetDay.className).toContain('ring-2');
+      fireEvent.drop(targetDay, { dataTransfer });
+
+      expect(onRescheduleTask).toHaveBeenCalledTimes(1);
+      expect(onRescheduleTask).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'task-unique' }),
+        { dueDate: '2026-11-19' }
+      );
+      expect(targetDay.className).not.toContain('ring-2');
+    });
+
+    it('shifts the start date with the due date so the task keeps its span', () => {
+      const onRescheduleTask = vi.fn();
+      renderCalendar({
+        tasks: [{ ...task, startDate: '2026-11-16' }],
+        onRescheduleTask,
+      });
+
+      const dataTransfer = createDataTransfer();
+      const targetDay = screen.getByRole('region', { name: 'Sat, 21 November 2026' });
+      fireEvent.dragStart(taskTile('Unique planning task'), { dataTransfer });
+      fireEvent.drop(targetDay, { dataTransfer });
+
+      expect(onRescheduleTask).toHaveBeenCalledWith(expect.anything(), {
+        startDate: '2026-11-20',
+        dueDate: '2026-11-21',
+      });
+    });
+
+    it('ignores drops on the day the task is already scheduled for', () => {
+      const onRescheduleTask = vi.fn();
+      renderCalendar({ onRescheduleTask });
+
+      const dataTransfer = createDataTransfer();
+      const sameDay = screen.getByRole('region', { name: 'Tue, 17 November 2026' });
+      fireEvent.dragStart(taskTile('Unique planning task'), { dataTransfer });
+      fireEvent.drop(sameDay, { dataTransfer });
+
+      expect(onRescheduleTask).not.toHaveBeenCalled();
+    });
+
+    it('moves a task by one day with Alt+Arrow keys', () => {
+      const onRescheduleTask = vi.fn();
+      renderCalendar({ onRescheduleTask });
+
+      const button = screen.getByRole('button', { name: 'Task: Unique planning task' });
+      fireEvent.keyDown(button, { key: 'ArrowRight', altKey: true });
+      fireEvent.keyDown(button, { key: 'ArrowLeft', altKey: true });
+      fireEvent.keyDown(button, { key: 'ArrowLeft' });
+
+      expect(onRescheduleTask).toHaveBeenCalledTimes(2);
+      expect(onRescheduleTask).toHaveBeenNthCalledWith(1, expect.anything(), {
+        dueDate: '2026-11-18',
+      });
+      expect(onRescheduleTask).toHaveBeenNthCalledWith(2, expect.anything(), {
+        dueDate: '2026-11-16',
+      });
+    });
+
+    it('keeps tiles static when rescheduling is not available', () => {
+      renderCalendar();
+
+      expect(taskTile('Unique planning task')).not.toHaveAttribute('draggable');
+      const eventTile = screen.getByRole('button', {
+        name: 'Calendar event: Unique planning sync',
+      }).parentElement as HTMLElement;
+      expect(eventTile).not.toHaveAttribute('draggable');
+    });
+  });
 });
 
 describe('AnalyticsView', () => {

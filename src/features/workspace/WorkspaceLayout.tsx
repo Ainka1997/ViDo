@@ -24,7 +24,7 @@ import {
   tasksToCsv,
 } from '../../data/taskCsv';
 import { getTodayDateString } from '../../utils/dateUtils';
-import { todayISO } from '../../data/calendar';
+import { formatShortDate, todayISO } from '../../data/calendar';
 
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 import { WorkspaceTopBar, type GlobalPriorityFilter } from './WorkspaceTopBar';
@@ -758,6 +758,70 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     return updatedTask;
   };
 
+  const applyTaskDates = (
+    taskId: string,
+    dates: Pick<SampleTask, 'dueDate' | 'startDate'>
+  ) => {
+    const patch = (task: SampleTask): SampleTask =>
+      task.id === taskId ? { ...task, ...dates } : task;
+    setTasks((current) => current.map(patch));
+    setSelectedTask((current) => (current ? patch(current) : current));
+  };
+
+  const handleRescheduleTask = (
+    task: SampleTask,
+    updates: Pick<SampleTask, 'dueDate' | 'startDate'>,
+    isUndo = false
+  ) => {
+    const previous: Pick<SampleTask, 'dueDate' | 'startDate'> = {
+      dueDate: task.dueDate,
+      ...(updates.startDate !== undefined ? { startDate: task.startDate } : {}),
+    };
+    const movedTask: SampleTask = { ...task, ...updates };
+
+    // Optimistic move so the tile lands on the new day immediately.
+    applyTaskDates(task.id, updates);
+
+    const announce = () => {
+      if (isUndo) {
+        showToast(`"${task.title}" moved back to ${formatShortDate(updates.dueDate)}.`);
+        return;
+      }
+      showToast(
+        `"${task.title}" moved to ${formatShortDate(updates.dueDate)}.`,
+        'success',
+        6000,
+        {
+          label: 'Undo',
+          ariaLabel: `Undo moving ${task.title}`,
+          onClick: () => handleRescheduleTask(movedTask, previous, true),
+        }
+      );
+    };
+
+    if (isPreview) {
+      announce();
+      return;
+    }
+
+    if (!authUser?.uid) {
+      applyTaskDates(task.id, previous);
+      showToast('Sign in before rescheduling a task.', 'error');
+      return;
+    }
+
+    void updateUserTask(task.id, updates, authUser.uid)
+      .then((saved) => {
+        setTasks((current) => current.map((item) => (item.id === task.id ? saved : item)));
+        setSelectedTask((current) => (current?.id === task.id ? saved : current));
+        announce();
+      })
+      .catch(() => {
+        applyTaskDates(task.id, previous);
+        showToast(`Couldn't move "${task.title}". Please try again.`, 'error');
+      });
+  };
+
   const handleAddCheckpoint = async (
     task: SampleTask,
     note: string
@@ -1171,6 +1235,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                     }}
                     onCreateTask={handleCreateTask}
                     onTaskClick={handleTaskClick}
+                    onRescheduleTask={handleRescheduleTask}
                     referenceDate={referenceDate}
                     mode={isLive ? 'live' : 'demo'}
                   />

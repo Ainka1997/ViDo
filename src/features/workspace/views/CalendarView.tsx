@@ -7,6 +7,7 @@ import {
   formatMonthLabel,
   formatWeekRange,
   getMonthGrid,
+  getRescheduleUpdates,
   getWeekDays,
   isSameMonth,
   weekdayLabel,
@@ -35,9 +36,16 @@ export interface CalendarViewProps {
   onDeleteEvent: (eventId: string) => void;
   onCreateTask: (task: SampleTask) => void;
   onTaskClick: (task: SampleTask) => void;
+  /** Moves a task to another day. When omitted, task tiles are not draggable. */
+  onRescheduleTask?: (
+    task: SampleTask,
+    updates: Pick<SampleTask, 'dueDate' | 'startDate'>
+  ) => void;
   referenceDate: string;
   mode: 'demo' | 'live';
 }
+
+const TASK_DRAG_TYPE = 'application/x-vido-task';
 
 const EventDialog: React.FC<{
   event: CalendarEvent;
@@ -104,9 +112,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   onDeleteEvent,
   onCreateTask,
   onTaskClick,
+  onRescheduleTask,
   referenceDate,
   mode,
 }) => {
+  const canReschedule = Boolean(onRescheduleTask);
+  const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
+  const [dropDate, setDropDate] = useState<string | null>(null);
   const [period, setPeriod] = useState<'week' | 'month'>('week');
   const [cursor, setCursor] = useState(referenceDate);
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -176,7 +188,46 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     });
   };
 
-  const importEventAsTask = (event: CalendarEvent) => {
+  const rescheduleTask = (task: SampleTask, targetDate: string) => {
+    const updates = getRescheduleUpdates(task, targetDate);
+    if (!updates || !onRescheduleTask) return;
+    onRescheduleTask(task, updates);
+  };
+
+  const endDrag = () => {
+    setDraggingTaskId(null);
+    setDropDate(null);
+  };
+
+  const dayDropProps = (day: string) =>
+    canReschedule
+      ? {
+          onDragOver: (e: React.DragEvent) => {
+            if (!draggingTaskId) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            if (dropDate !== day) setDropDate(day);
+          },
+          onDragLeave: (e: React.DragEvent) => {
+            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+            setDropDate((current) => (current === day ? null : current));
+          },
+          onDrop: (e: React.DragEvent) => {
+            e.preventDefault();
+            const taskId = e.dataTransfer.getData(TASK_DRAG_TYPE) || draggingTaskId;
+            const task = tasks.find((item) => item.id === taskId);
+            endDrag();
+            if (task) rescheduleTask(task, day);
+          },
+        }
+      : {};
+
+  const dropHighlight = (day: string) =>
+    dropDate === day
+      ? ' ring-2 ring-inset ring-[var(--accent)] bg-[var(--accent-soft)]'
+      : '';
+
+  const importEventAsTask =(event: CalendarEvent) => {
     onCreateTask({
       id: `task-from-event-${Date.now()}`,
       title: event.title,
@@ -215,13 +266,29 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const renderItem = (item: CalendarItem, compact = false) => {
     const isTask = item.kind === 'task';
     const title = isTask ? item.task.title : item.event.title;
+    const isDraggable = isTask && canReschedule;
+    const isDragging = isTask && draggingTaskId === item.task.id;
     return (
       <div
         key={`${item.kind}-${isTask ? item.task.id : item.event.id}`}
+        draggable={isDraggable || undefined}
+        onDragStart={
+          isDraggable
+            ? (e) => {
+                e.dataTransfer.setData(TASK_DRAG_TYPE, item.task.id);
+                e.dataTransfer.setData('text/plain', item.task.title);
+                e.dataTransfer.effectAllowed = 'move';
+                setDraggingTaskId(item.task.id);
+              }
+            : undefined
+        }
+        onDragEnd={isDraggable ? endDrag : undefined}
         className={`rounded-md border px-1.5 py-1 flex items-start gap-1 ${
           isTask
             ? 'bg-[var(--accent-soft)] border-[var(--accent)]/25'
             : 'bg-[var(--amber-soft)] border-[var(--amber)]/30'
+        }${isDraggable ? ' cursor-grab active:cursor-grabbing' : ''}${
+          isDragging ? ' opacity-40' : ''
         }`}
       >
         <button
@@ -231,8 +298,30 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               ? onTaskClick(item.task)
               : setSelectedEvent((item as { kind: 'event'; event: CalendarEvent }).event)
           }
+          onKeyDown={
+            isDraggable
+              ? (e) => {
+                  if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) {
+                    return;
+                  }
+                  e.preventDefault();
+                  rescheduleTask(
+                    item.task,
+                    addDays(item.task.dueDate, e.key === 'ArrowLeft' ? -1 : 1)
+                  );
+                }
+              : undefined
+          }
           aria-label={`${isTask ? 'Task' : 'Calendar event'}: ${title}`}
-          className="min-w-0 flex-1 text-left cursor-pointer"
+          aria-keyshortcuts={isDraggable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
+          title={
+            isDraggable
+              ? 'Drag to another day, or press Alt+←/→ to move it by one day'
+              : undefined
+          }
+          className={`min-w-0 flex-1 text-left ${
+            isDraggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+          }`}
         >
           <span
             className={`block text-xs font-semibold truncate leading-tight ${
@@ -353,7 +442,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-sm bg-[var(--amber)]" /> Calendar event
         </span>
-        <span className="hidden sm:inline">Select a day to inspect its items.</span>
+        <span className="hidden sm:inline">
+          {canReschedule
+            ? 'Drag a task to another day to reschedule it.'
+            : 'Select a day to inspect its items.'}
+        </span>
       </div>
 
       <div className="overflow-x-auto pb-2">
@@ -366,7 +459,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 <section
                   key={day}
                   aria-label={formatLongDate(day)}
-                  className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2 min-h-[220px]"
+                  {...dayDropProps(day)}
+                  className={`rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2 min-h-[220px] transition-colors${dropHighlight(day)}`}
                 >
                   <div className="flex items-center justify-between mb-2 px-0.5">
                     <span className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
@@ -397,9 +491,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 <section
                   key={day}
                   aria-label={formatLongDate(day)}
-                  className={`bg-[var(--surface)] min-h-[110px] p-1.5 ${
+                  {...dayDropProps(day)}
+                  className={`bg-[var(--surface)] min-h-[110px] p-1.5 transition-colors ${
                     inMonth ? '' : 'opacity-50'
-                  }`}
+                  }${dropHighlight(day)}`}
                 >
                   <div className="flex items-center justify-between mb-1">
                     <span

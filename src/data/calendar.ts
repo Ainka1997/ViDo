@@ -114,6 +114,31 @@ export function addDays(value: string, days: number): string {
   return formatISODate(date);
 }
 
+/** Whole calendar days from `from` to `to` (negative when `to` is earlier). */
+export function daysBetween(from: string, to: string): number {
+  const start = parseISODate(from);
+  const end = parseISODate(to);
+  const utcStart = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
+  const utcEnd = Date.UTC(end.getFullYear(), end.getMonth(), end.getDate());
+  return Math.round((utcEnd - utcStart) / 86_400_000);
+}
+
+/**
+ * Date changes for sliding a task to another day. The due date moves to
+ * `targetDate`; an existing start date shifts by the same number of days so the
+ * task keeps its span and never ends before it starts. Returns `null` when the
+ * task is already due on `targetDate`.
+ */
+export function getRescheduleUpdates(
+  task: { dueDate: string; startDate?: string },
+  targetDate: string
+): { dueDate: string; startDate?: string } | null {
+  if (task.dueDate === targetDate) return null;
+  if (!task.startDate) return { dueDate: targetDate };
+  const shift = daysBetween(task.dueDate, targetDate);
+  return { dueDate: targetDate, startDate: addDays(task.startDate, shift) };
+}
+
 export function startOfWeek(value: string): string {
   const date = parseISODate(value);
   const mondayOffset = (date.getDay() + 6) % 7;

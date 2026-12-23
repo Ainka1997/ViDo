@@ -70,7 +70,7 @@ ViDo/
 - **Current Contents**:
   - `sampleTasks.ts`: Deterministic task dataset, priorities, tags, categories, and checkpoints.
   - `taskFilters.ts`: Pure functions for filtering tasks into *Today*, *Upcoming*, *Needs Attention*, *Completed*, and *Archived*.
-  - `calendar.ts`: ISO date helpers, week/month grids, sample calendar events, and event sorting.
+  - `calendar.ts`: ISO date helpers, week/month grids, sample calendar events, event sorting, and task reschedule date shifting (`getRescheduleUpdates`).
   - `analytics.ts`: Weekly/monthly completion stats, target progress, and cumulative monthly roll-ups.
   - `taskCsv.ts`: Pure CSV export (`tasksToCsv`), validated import (`parseTasksCsv`), and merge-by-id (`mergeImportedTasks`) helpers used by the Tasks view's Import/Export CSV buttons.
   - `taskFilters.test.ts`, `calendar.test.ts`, `analytics.test.ts`, `taskCsv.test.ts`: Colocated pure-logic tests.
@@ -99,7 +99,7 @@ Each subfolder under `src/features/` encapsulates a complete user-facing product
   - `TaskDetailModal.tsx` & `TaskCreateModal.tsx`: Interactive focus-trapped modals with unified `DatePicker` and `TimePicker` controls.
   - `views/HomeView.tsx`: Momentum 2-column dashboard with greeting row, Matcha Daily Progress hero ring card, task cards with rounded-square checkboxes, dashed quick-add, right-rail weekly calendar/momentum/focus cards, and slide-over `TaskInspectorPane` drawer.
   - `views/ListView.tsx`: Category-filterable list view for specific subroutes.
-  - `views/CalendarView.tsx`: Weekly/monthly unified tasks-and-events calendar with two-way actions.
+  - `views/CalendarView.tsx`: Weekly/monthly unified tasks-and-events calendar with two-way actions and drag-and-drop (or `Alt+←/→`) task rescheduling.
   - `views/AnalyticsView.tsx`: Completion percentages, target progress, and monthly roll-up charts.
 - **Rules**:
   - Preview mode must remain clearly designated as an **interactive preview** with sample data.

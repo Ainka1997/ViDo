@@ -3,6 +3,8 @@ import {
   addDays,
   addMonths,
   compareEvents,
+  daysBetween,
+  getRescheduleUpdates,
   formatISODate,
   formatLongDate,
   formatMonthLabel,
@@ -108,5 +110,30 @@ describe('calendar date helpers', () => {
       'early',
       'late',
     ]);
+  });
+});
+
+describe('task rescheduling helpers', () => {
+  it('counts whole days between dates in either direction and across months', () => {
+    expect(daysBetween('2026-11-17', '2026-11-20')).toBe(3);
+    expect(daysBetween('2026-11-17', '2026-11-14')).toBe(-3);
+    expect(daysBetween('2026-11-30', '2026-12-01')).toBe(1);
+    expect(daysBetween('2026-11-17', '2026-11-17')).toBe(0);
+  });
+
+  it('moves the due date and returns null when the day is unchanged', () => {
+    expect(getRescheduleUpdates({ dueDate: '2026-11-17' }, '2026-11-19')).toEqual({
+      dueDate: '2026-11-19',
+    });
+    expect(getRescheduleUpdates({ dueDate: '2026-11-17' }, '2026-11-17')).toBeNull();
+  });
+
+  it('shifts an existing start date by the same number of days', () => {
+    expect(
+      getRescheduleUpdates({ startDate: '2026-11-15', dueDate: '2026-11-17' }, '2026-11-12')
+    ).toEqual({ startDate: '2026-11-10', dueDate: '2026-11-12' });
+    expect(
+      getRescheduleUpdates({ startDate: '2026-11-15', dueDate: '2026-11-17' }, '2026-12-02')
+    ).toEqual({ startDate: '2026-11-30', dueDate: '2026-12-02' });
   });
 });
