@@ -13,15 +13,21 @@ export class FirebaseAdminService {
   private app: admin.app.App;
 
   constructor() {
-    // If not configured, point to local Firebase Auth Emulator by default in development
-    if (!process.env.FIREBASE_AUTH_EMULATOR_HOST && process.env.NODE_ENV !== 'production') {
+    // Only default to the local Auth Emulator when using a demo project in development
+    const projectId = process.env.FIREBASE_PROJECT_ID || 'demo-vido';
+    const isDemoProject = projectId.startsWith('demo-');
+    if (
+      !process.env.FIREBASE_AUTH_EMULATOR_HOST &&
+      process.env.NODE_ENV !== 'production' &&
+      isDemoProject
+    ) {
       process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099';
     }
 
     if (admin.apps.length === 0) {
       try {
         this.app = admin.initializeApp({
-          projectId: process.env.FIREBASE_PROJECT_ID || 'demo-vido',
+          projectId,
         });
         this.logger.log(
           `Firebase Admin initialized (Emulator: ${process.env.FIREBASE_AUTH_EMULATOR_HOST || 'None'})`
@@ -55,6 +61,7 @@ export class FirebaseAdminService {
           name: email.split('@')[0],
         };
       }
+      this.logger.warn(`Firebase token verification failed: ${err?.message || err}`);
       return null;
     }
   }

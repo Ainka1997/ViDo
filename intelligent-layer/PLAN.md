@@ -25,14 +25,14 @@ ViDo's intelligent layer is designed to feel **native, calm, and trustworthy** �
 ### Tier 1 — Deterministic Rules & Heuristics *(Day-1 value, minimal/no history)*
 | Capability | Signals Used | User-Facing Output |
 |---|---|---|
-| **Deadline-Risk Score (`Low` / `Medium` / `High`)** | Time remaining, priority, overdue status, checkpoint count, active load | Risk badge with hover/tooltip explanation |
-| **Smart Priority Suggestions** | Due proximity, unset priority, backlog age, overdue state | *"Suggested: High (due tomorrow)"* — one-click Accept/Dismiss |
+| **Deadline-Risk Score (`Low` / `Medium` / `High`)** | Time remaining vs. category average duration, priority, number of checkpoints logged, overdue streak | *"At risk — due in 18h, no checkpoint logged yet."* |
+| **Smart Priority Suggestions** | Due date proximity, category urgency, backlog age, overdue status | *"Suggested: High (due tomorrow, currently unset)."* — one-click Accept / Dismiss |
 | **"What Should I Do Next?" Ranking** | Weighted score: urgency + priority + staleness + calendar gap | Top 1–3 focus picks on Dashboard |
 | **Stale / Neglected Task Detection** | Days since last checkpoint while `state === 'active'` | *"No update in 5 days — log progress or reschedule?"* |
 | **Overload & Scheduling Conflict Check** | Tasks due per day + existing calendar events | *"Thursday has 7 due tasks and 3 meetings — move 2 to Friday?"* |
 | **Rule-Based Follow-Up Prompts** | Keywords in latest checkpoint note (`blocked`, `waiting`, `review`, `pending`, `call`, `send`) | *"Looks blocked on someone — add a follow-up check?"* |
 | **Duplicate / Similar Task Warning** | Normalized token/trigram overlap or edit distance against active tasks | *"Similar active task exists: Review Q4 budget."* |
-| **Template-Based Daily / Weekly Briefing** | Counts of due today, overdue, on-time vs. late, busiest category, streak | Short factual morning/weekly summary card |
+| **Template-Based Daily / Weekly Briefing** | Counts of due today, overdue, completed on-time vs. late, busiest category, streak | *"Yesterday you finished 4/5 on time. 2 overdue tasks need attention today."* |
 
 ### Tier 2 — Statistical & Classical ML *(History-driven, aligns with `Idea.md` dataset)*
 References the **1,786-record household dataset** described in [Idea.md](../Idea.md) (`added date`, `deadline date`, `completion date`, `20` recurring task types, `1,779` completed / `7` incomplete, `966` late / `813` on-time).
@@ -68,22 +68,22 @@ References the **1,786-record household dataset** described in [Idea.md](../Idea
 
 ## 3. Solving the Cold-Start Problem (Progressive Personalization)
 
-Users earn deeper intelligence over three explicit `readiness` stages:
+Users earn deeper intelligence over three explicit `dataReadiness` stages (with confidence gating so ML probabilities stay hidden until minimum sample thresholds are met — e.g. **`≥ 20` completed tasks** for late-risk stats, **`≥ 3` repeats** for recurring suggestions):
 
 | Stage | Typical Data | Intelligence Source | What Is Shown |
 |---|---|---|---|
-| **1. `cold`** | 0–9 completed tasks | Explicit task fields + universal rules + calendar density + optional Day-1 preferences | Overload warnings, stale nudges, rule-based priority hints, quick-add parsing, duplicate warnings |
-| **2. `warming`** | ~10–30 completed tasks | **Bayesian smoothing / shrinkage** blending a baseline prior (dataset prior or neutral defaults) with early personal stats (`0` tasks → 100% baseline, `5` tasks → ~20% personal / 80% baseline, `30+` tasks → ~80%+ personal) | Rolling medians, first recurring cycle hints (2+ occurrences), early keyword→category counts |
-| **3. `personalized`** | ~50+ completed tasks | Personal profile stats heavily weighted + optional lightweight per-user classical ML | Calibrated late-risk probability, p75 deadline recommendations, day/hour heatmaps, anomaly detection |
+| **1. `cold` (Cold Start)** | 0–9 completed tasks | Explicit task fields (`dueDate`, `dueTime`, `priority`, `category`, `checkpoints.length`) + universal rules + calendar density + optional Day-1 preferences | Overload warnings, stale nudges, rule-based priority hints, quick-add parsing, duplicate warnings, blocker detection |
+| **2. `warming` (Warm Start)** | ~10–30 completed tasks | **Bayesian smoothing / shrinkage** blending a baseline prior (dataset prior or neutral defaults) with early personal stats (`0` tasks → 100% baseline, `5` tasks → ~20% personal / 80% baseline, `30+` tasks → ~80%+ personal) | **Rolling medians**, first recurring cycle hints (2+ occurrences), early keyword→category counts |
+| **3. `personalized` (Full Personalization)** | ~50+ completed tasks | Personal profile stats heavily weighted + optional lightweight per-user classical ML | Calibrated late-risk probability, p75 deadline recommendations, day/hour heatmaps, recurring predictions with **confidence intervals**, anomaly detection, team workload insights |
 
-### Optional Day-1 Preferences (Lightweight & Skippable)
-- Usage focus (`Individual` / `Household` / `Student` / `Team`) — picks a sensible initial baseline.
-- Working days / hours (e.g., Mon–Fri, 09:00–18:00) — improves scheduling hints.
-- Planning cadence (`Calm` / `Proactive`) — controls nudge volume.
+### Optional Day-1 Preferences (10 Seconds, Skippable)
+- **Role / use focus** (`Individual` / `Household` / `Student` / `Team`) — tunes default wording & baseline category weights.
+- **Preferred working hours / days** (e.g., Mon–Fri, 9–6) — improves scheduling suggestions.
+- **Reminder / planning style** (`Calm` / `Proactive`) — controls nudge volume.
 
 ### `/preview` vs. `/workspace`
-- **`/preview` (Demo User):** Uses deterministic sample history so guests immediately see risk badges, focus picks, and pattern insights.
-- **`/workspace` (Real Users):** Starts honestly in `cold` mode and may show a calm progress note inside Settings/Analytics (e.g., *"Complete 10 more tasks to unlock personalized deadline patterns"*).
+- **`/preview` (Demo User):** Uses deterministic sample history so guests immediately see all three stages (risk badges, briefing, pattern insights).
+- **`/workspace` (Real Users):** Starts honestly in `cold` mode and shows a calm progress note in Insights/Analytics (e.g., *"Complete 10 more tasks to unlock personalized deadline patterns"* — motivating, never guilt-driven).
 
 ---
 
