@@ -16,6 +16,7 @@ import {
   X,
   PanelLeftClose,
   PanelLeftOpen,
+  MessageSquare,
 } from 'lucide-react';
 import { Team } from '../teams/types';
 
@@ -110,6 +111,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
     { to: `${basePath}/completed`, label: 'Completed', icon: CheckCircle2 },
     { to: `${basePath}/calendar`, label: 'Calendar', icon: Calendar },
     { to: `${basePath}/analytics`, label: 'Analytics', icon: BarChart3 },
+    { to: `${basePath}/converse`, label: 'Converse', icon: MessageSquare },
   ];
 
   const isNavItemActive = (to: string, end?: boolean) => {

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Button, Input, DatePicker, TimePicker, Select, useFocusTrap } from '../../components/ui';
 import { SampleTask } from '../../data/sampleTasks';
 import { DEFAULT_CATEGORIES, type UserCategory } from '../../data/categories';
-import { X, Tag, CheckCircle2, AlertCircle, Plus } from 'lucide-react';
+import { X, Tag, CheckCircle2, AlertCircle, Plus, Sparkles } from 'lucide-react';
 import {
   getTodayDateString,
   getSevenDaysAgoDateString,
@@ -10,6 +10,7 @@ import {
   getDefaultDueTime,
   validateChronologicalDeadline,
 } from '../../utils/dateUtils';
+import { detectConflicts, findDuplicateTasks, getDeadlineWarnings, isVagueTitle, suggestCheckpoints, suggestPriority } from '../../data/taskIntelligence';
 
 export interface TaskCreateModalProps {
   isOpen: boolean;
@@ -21,6 +22,7 @@ export interface TaskCreateModalProps {
   initialStartDate?: string;
   initialDueDate?: string;
   initialDueTime?: string;
+  existingTasks?: SampleTask[];
 }
 
 function addDaysToIso(baseDateStr: string, offsetDays: number): string {
@@ -43,6 +45,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
   initialStartDate,
   initialDueDate,
   initialDueTime,
+  existingTasks = [],
 }) => {
   const now = nowProp ?? new Date();
   const todayStr = getTodayDateString(now);
@@ -75,6 +78,13 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
       now,
     });
   }, [startDate, dueDate, dueTime, now]);
+
+  const prioritySuggestion = useMemo(() => suggestPriority({ title, description, dueDate, now }), [title, description, dueDate, now]);
+  const deadlineWarnings = useMemo(() => getDeadlineWarnings({ startDate, dueDate, dueTime, now }), [startDate, dueDate, dueTime, now]);
+  const duplicates = useMemo(() => findDuplicateTasks(title, existingTasks, dueDate), [title, existingTasks, dueDate]);
+  const conflicts = useMemo(() => detectConflicts({ id: '__new__', dueDate, dueTime, state: 'active', isArchived: false }, existingTasks), [dueDate, dueTime, existingTasks]);
+  const vague = useMemo(() => (title.trim() ? isVagueTitle(title) : false), [title]);
+  const checkpoints = useMemo(() => suggestCheckpoints(title || 'task'), [title]);
 
   const isFormValid = Boolean(title.trim()) && validation.isValid;
   const isSelectedDateToday = dueDate === todayStr;
@@ -395,6 +405,28 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
                 ]}
               />
             </div>
+          </div>
+
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--canvas)] p-3 space-y-2">
+            <div className="flex items-center gap-2 text-[12px] font-semibold text-[var(--ink)]">
+              <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
+              Smart suggestions (rules)
+            </div>
+            {title.trim() && (
+              <div className="text-[12px] text-[var(--muted)] flex flex-wrap items-center gap-2">
+                <span>Suggested priority: <strong className="text-[var(--ink)]">{prioritySuggestion.priority}</strong> ({prioritySuggestion.reason})</span>
+                {priority !== prioritySuggestion.priority && (
+                  <button type="button" className="text-[var(--accent)] font-semibold hover:underline cursor-pointer" onClick={() => setPriority(prioritySuggestion.priority)}>Apply</button>
+                )}
+              </div>
+            )}
+            {vague && <p className="text-[12px] text-[var(--amber)]">Title looks vague. Add an action + object (e.g., “Call dentist to reschedule appointment”).</p>}
+            {deadlineWarnings.map((w) => <p key={w} className="text-[12px] text-[var(--amber)]">{w}</p>)}
+            {conflicts.length > 0 && <p className="text-[12px] text-[var(--amber)]">Time conflict: another active task is already due at {dueTime} on {dueDate} ({conflicts[0].title}{conflicts.length > 1 ? ` +${conflicts.length - 1} more` : ''}).</p>}
+            {duplicates.length > 0 && <p className="text-[12px] text-[var(--amber)]">Possible duplicate: {duplicates.map((d) => `"${d.title}"`).join(', ')}.</p>}
+            {title.trim() && (
+              <p className="text-[12px] text-[var(--muted)]">Checkpoint ideas: {checkpoints.join(' · ')}.</p>
+            )}
           </div>
 
           <div className="pt-4 border-t border-[var(--line)] flex items-center justify-end gap-2.5">

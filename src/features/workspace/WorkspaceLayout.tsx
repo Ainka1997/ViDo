@@ -32,6 +32,7 @@ import { HomeView } from './views/HomeView';
 import { ListView } from './views/ListView';
 import { CalendarView } from './views/CalendarView';
 import { AnalyticsView } from './views/AnalyticsView';
+import { ConverseView } from './views/ConverseView';
 import { SettingsModal } from './SettingsModal';
 import { NotFoundView } from './views/NotFoundView';
 import { TaskDetailModal } from './TaskDetailModal';
@@ -195,6 +196,7 @@ export const isKnownWorkspacePath = (pathname: string, basePath: string): boolea
     'calendar',
     'analytics',
     'settings',
+    'converse',
   ]);
 
   if (exactKnownSubPaths.has(subPath)) return true;
@@ -262,6 +264,28 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   const categoriesState = useCategories(authUser?.uid, isLive ? 'live' : 'demo');
 
   // Task state: for preview, use SAMPLE_TASKS. For authenticated users, fetch from NestJS backend API.
+  const activityKey = 'vido.taskActivity.' + (isPreview ? 'preview' : authUser?.uid || 'anonymous');
+  const notificationStorageKey = 'vido.notificationsRead.' + (isPreview ? 'preview' : authUser?.uid || 'anonymous');
+  type Activity = { title: string; action: string; at: string };
+  const [feeds, setFeeds] = useState<Record<string, Activity[]>>({});
+  const readActivity = (key: string): Activity[] => {
+    try {
+      const rows: unknown = JSON.parse(localStorage.getItem(key) || '[]');
+      return Array.isArray(rows) ? rows.filter(row => row && typeof row.title === 'string' && typeof row.action === 'string' && typeof row.at === 'string') : [];
+    } catch { return []; }
+  };
+  const activityCache = useRef<Record<string, Activity[]>>({});
+  const recordActivity = (task: SampleTask, action: string) => {
+    const entries = [{ title: task.title, action, at: new Date().toISOString() }, ...(activityCache.current[activityKey] ?? readActivity(activityKey))];
+    activityCache.current[activityKey] = entries;
+    try { localStorage.setItem(activityKey, JSON.stringify(entries)); } catch { /* Keep session history when storage is full. */ }
+    setFeeds(previous => ({ ...previous, [activityKey]: entries }));
+  };
+  const clearActivity = () => {
+    activityCache.current[activityKey] = [];
+    try { localStorage.removeItem(activityKey); } catch { /* Ignore storage errors. */ }
+    setFeeds(previous => ({ ...previous, [activityKey]: [] }));
+  };
   const [tasks, setTasks] = useState<SampleTask[]>(() => {
     if (isPreview) {
       return SAMPLE_TASKS;
@@ -488,8 +512,9 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   const handleCreateTask = (newTask: SampleTask) => {
     setTasks((prev) => [newTask, ...prev]);
     if (!isPreview && authUser?.uid) {
-      void createUserTask(newTask, authUser.uid).catch(() => undefined);
+      void createUserTask(newTask, authUser.uid).then(saved => recordActivity(saved, 'Created')).catch(() => showToast('Task could not be saved.', 'error'));
     }
+    if (isPreview) recordActivity(newTask, 'Created');
     showToast(`Task "${newTask.title}" added to your workspace.`);
   };
 
@@ -604,6 +629,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
       }
     }
 
+    for (const item of savedTasks) recordActivity(item, tasks.some(t => t.id === item.id) ? 'Updated by import' : 'Imported');
     const result = mergeImportedTasks(tasks, savedTasks);
     setTasks((current) => mergeImportedTasks(current, savedTasks).tasks);
 
@@ -652,6 +678,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
 
     const updatedTask = { ...taskToToggle, ...updates };
     const applyUpdatedTask = (task: SampleTask) => {
+      recordActivity(task, task.state === 'completed' ? 'Completed' : 'Reopened');
       setTasks((current) =>
         current.map((item) => (item.id === task.id ? task : item))
       );
@@ -744,11 +771,21 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     taskId: string,
     updates: Partial<SampleTask>
   ): Promise<SampleTask> => {
-    if (isPreview || !authUser?.uid) {
+    if (isPreview) {
+      const current = tasks.find(t => t.id === taskId);
+      if (!current) throw new Error('Task unavailable');
+      const edited = { ...current, ...updates };
+      setTasks(previous => previous.map(t => t.id === taskId ? edited : t));
+      setSelectedTask(previous => previous?.id === taskId ? edited : previous);
+      recordActivity(edited, 'Edited');
+      return edited;
+    }
+    if (!authUser?.uid) {
       throw new Error('Sign in before editing a personal task.');
     }
 
     const updatedTask = await updateUserTask(taskId, updates, authUser.uid);
+    recordActivity(updatedTask, 'Edited');
     setTasks((current) =>
       current.map((task) => (task.id === taskId ? updatedTask : task))
     );
@@ -778,7 +815,8 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         current.map((item) => (item.id === task.id ? updatedTask : item))
       );
       setSelectedTask((current) => (current?.id === task.id ? updatedTask : current));
-      showToast('Checkpoint note added.');
+      recordActivity(task, 'Checkpoint added');
+    showToast('Checkpoint note added.');
       return updatedTask;
     }
 
@@ -795,6 +833,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
       current.map((item) => (item.id === task.id ? saved : item))
     );
     setSelectedTask((current) => (current?.id === task.id ? saved : current));
+    recordActivity(task, 'Checkpoint added');
     showToast('Checkpoint note added.');
     return saved;
   };
@@ -805,6 +844,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     }
 
     const deletion = await deleteUserTask(task.id, authUser.uid);
+    recordActivity(task, 'Deleted');
     const pendingDeletion = {
       task,
       deletedAt: deletion.deletedAt,
@@ -834,6 +874,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         deletion.deletionToken,
         authUser.uid
       );
+      recordActivity(restoredTask, 'Restored');
       pendingDeletionOverridesRef.current.set(deletion.task.id, null);
       setTasks((current) =>
         [
@@ -950,6 +991,11 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
 
         <div className="flex flex-col flex-1 min-w-0 min-h-0">
           <WorkspaceTopBar
+            activity={feeds[activityKey] ?? readActivity(activityKey)}
+            reminders={[...views.needsAttention.map(task => ({ task, label: "Needs attention" })), ...views.today.map(task => ({ task, label: "Due today" }))]}
+            onOpenReminder={handleTaskClick}
+            onClearActivity={clearActivity}
+            notificationStorageKey={notificationStorageKey}
             isPreview={isPreview}
             basePath={basePath}
             isSettings={showSettingsModal}
@@ -1207,6 +1253,23 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                   />
                 }
               />
+              <Route
+                path="converse"
+                element={
+                  <ConverseView
+                    onEditTask={handleTaskClick}
+                    dashboardTasks={filteredTasks}
+                    tasks={tasks}
+                    onCreateTask={async (task) => {
+                      if (!isPreview && !authUser?.uid) throw new Error('Sign-in required');
+                      const saved = isPreview ? task : await createUserTask(task, authUser!.uid);
+                      recordActivity(saved, 'Created in Converse');
+                      setTasks((previous) => [saved, ...previous]);
+                    }}
+                    isPreview={isPreview}
+                  />
+                }
+              />
               <Route path="*" element={<Navigate to={basePath} replace />} />
             </Routes>
           </main>
@@ -1234,7 +1297,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         }}
         onToggleTask={handleToggleTask}
         onAddCheckpoint={handleAddCheckpoint}
-        onUpdateTask={isLive ? handleUpdateTask : undefined}
+        onUpdateTask={handleUpdateTask}
         onDeleteTask={isLive ? handleDeleteTask : undefined}
         categories={categoriesState.categories}
         isPreview={isPreview}
@@ -1247,6 +1310,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         now={isPreview ? PREVIEW_NOW : undefined}
         categories={categoriesState.categories}
         onAddCategory={categoriesState.addCategory}
+        existingTasks={tasks}
       />
 
       <CreateTeamModal
