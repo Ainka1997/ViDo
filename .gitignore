@@ -76,3 +76,7 @@ Thumbs.db
 
 # Personal workbench
 /vish-workbench/
+
+# Python generated files
+__pycache__/
+*.py[cod]
