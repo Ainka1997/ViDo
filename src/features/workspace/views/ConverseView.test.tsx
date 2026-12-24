@@ -24,7 +24,26 @@ class FakeRecognition {
   end() { act(() => this.onend?.()); }
 }
 
-const synth = { speak: vi.fn(), cancel: vi.fn(), speaking: false, pending: false };
+interface Utterance { text: string; voice?: { name: string }; onend?: () => void; onerror?: () => void }
+const voiceNamed = (name: string, lang: string, localService = false) => ({ name, lang, localService });
+const EDGE_VOICES = [
+  voiceNamed('Microsoft David - English (United States)', 'en-US', true),
+  voiceNamed('Microsoft Neerja Online (Natural) - English (India)', 'en-IN'),
+  voiceNamed('Microsoft Prabhat Online (Natural) - English (India)', 'en-IN'),
+];
+const synth = { speak: vi.fn<(utterance: Utterance) => void>(), cancel: vi.fn(), getVoices: vi.fn(() => EDGE_VOICES), speaking: false, pending: false };
+/** Lets the agent finish everything it has queued, and returns what it said. */
+const finishSpeaking = () => {
+  const said: string[] = [];
+  for (let last: Utterance | undefined; ;) {
+    const next = synth.speak.mock.lastCall?.[0];
+    if (!next || next === last) return said;
+    last = next;
+    said.push(next.text);
+    act(() => next.onend?.());
+  }
+};
+const talkTo = (name: string) => fireEvent.click(screen.getByRole('button', { name: `Voice chat with ${name}` }));
 const onCreateTask = vi.fn().mockResolvedValue(undefined);
 const mic = () => screen.getByRole('button', { name: /voice input/i });
 const box = () => screen.getByRole('textbox') as HTMLTextAreaElement;
@@ -92,7 +111,7 @@ describe('Converse voice mode', () => {
   it.each([
     ['not-allowed', /microphone access is blocked/i],
     ['audio-capture', /no microphone was found/i],
-    ['network', /couldn't reach its speech recognition service/i],
+    ['network', /couldn't turn your speech into text/i],
     ['no-speech', /didn't hear anything/i],
   ])('explains a %s error and lets the user retry', (error, message) => {
     open();
@@ -132,15 +151,157 @@ describe('Converse voice mode', () => {
     expect(box().value).toBe('show overdue');
   });
 
-  it('reads replies aloud once voice replies are on, and goes quiet when off', () => {
+  it('does not read replies aloud outside a voice chat', () => {
     open();
-    fireEvent.click(screen.getByRole('button', { name: 'Enable voice replies' }));
-    expect(synth.speak).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/voice (on|off)/i)).not.toBeInTheDocument();
     const rec = startListening();
     rec.hear(['what tasks are overdue', true]);
     rec.end();
-    expect(synth.speak).toHaveBeenCalledTimes(2);
-    fireEvent.click(screen.getByRole('button', { name: 'Disable voice replies' }));
-    expect(synth.cancel).toHaveBeenCalled();
+    expect(synth.speak).not.toHaveBeenCalled();
+  });
+
+  it.each([['Ananya', 'Neerja'], ['Aarav', 'Prabhat']])('%s greets, listens, answers aloud and listens again', (name, voiceName) => {
+    open();
+    talkTo(name);
+    expect(synth.speak.mock.lastCall![0].voice!.name).toContain(voiceName);
+    expect(screen.getByRole('status')).toHaveTextContent(`${name} is speaking`);
+    expect(finishSpeaking().join(' ')).toContain(`I'm ${name}`);
+    expect(screen.getByRole('status')).toHaveTextContent(`${name} is listening`);
+
+    const first = FakeRecognition.latest;
+    first.hear(['what tasks are overdue', true]);
+    first.end();
+    expect(screen.getByRole('status')).toHaveTextContent(`${name} is speaking`);
+    finishSpeaking();
+    expect(FakeRecognition.latest).not.toBe(first);
+    expect(screen.getByRole('status')).toHaveTextContent(`${name} is listening`);
+  });
+
+  it('switches agent, and ends on request', () => {
+    open();
+    talkTo('Ananya');
+    talkTo('Aarav');
+    finishSpeaking();
+    expect(screen.getByRole('status')).toHaveTextContent('Aarav is listening');
+    const rec = FakeRecognition.latest;
+    fireEvent.click(screen.getByRole('button', { name: 'End chat' }));
+    expect(rec.abort).toHaveBeenCalled();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('ends when the user says goodbye', () => {
+    open();
+    talkTo('Ananya');
+    finishSpeaking();
+    const rec = FakeRecognition.latest;
+    rec.hear(['Goodbye.', true]);
+    rec.end();
+    expect(finishSpeaking().join(' ')).toContain('Have a lovely day');
+    expect(FakeRecognition.latest).toBe(rec);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it.each([
+    ['Thank you.', /very welcome/i, true],
+    ['Hello', /how may I help you/i, true],
+    ['No, thank you.', /have a lovely day/i, false],
+    ["That's all.", /have a lovely day/i, false],
+  ])('answers "%s" politely', (said, reply, keepsListening) => {
+    open();
+    talkTo('Aarav');
+    finishSpeaking();
+    const rec = FakeRecognition.latest;
+    rec.hear([said, true]);
+    rec.end();
+    expect(finishSpeaking().join(' ')).toMatch(reply);
+    expect(FakeRecognition.latest !== rec).toBe(keepsListening);
+  });
+
+  it('shows tasks as a list with readable dates', () => {
+    const task = { id: 't1', title: 'Pay rent', dueDate: '2020-01-05', dueTime: '17:30', priority: 'high', state: 'active', category: 'personal', createdAt: '2020-01-01' } as const;
+    render(<ConverseView tasks={[task]} onCreateTask={onCreateTask} isPreview />);
+    fireEvent.change(box(), { target: { value: 'what tasks are overdue' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    const item = screen.getByRole('listitem');
+    expect(item).toHaveTextContent('Pay rent');
+    expect(item).toHaveTextContent('5 Jan 2020, 5:30 PM');
+    expect(item).toHaveTextContent('High priority');
+  });
+
+  it('asks once if the user is there, then ends instead of repeating', () => {
+    open();
+    talkTo('Ananya');
+    finishSpeaking();
+    FakeRecognition.latest.fail('no-speech');
+    expect(finishSpeaking().join(' ')).toContain('Are you still there?');
+    FakeRecognition.latest.fail('no-speech');
+    expect(screen.getByText(/ended the voice chat/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'End chat' })).not.toBeInTheDocument();
+  });
+
+  it('ends and explains when the microphone is blocked', () => {
+    open();
+    talkTo('Aarav');
+    finishSpeaking();
+    FakeRecognition.latest.fail('not-allowed');
+    expect(screen.getByText(/microphone access is blocked/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'End chat' })).not.toBeInTheDocument();
+  });
+
+  it("books a task by voice without the agent's name in it", async () => {
+    open();
+    talkTo('Ananya');
+    finishSpeaking();
+    let rec = FakeRecognition.latest;
+    rec.hear(['Hey Ananya, book a task to call mom tomorrow at 5:00 p.m.', true]);
+    rec.end();
+    expect(finishSpeaking().join(' ')).toMatch(/call mom.*5 PM/);
+    expect(screen.getByText(/I'll book "call mom" for .* at 5:00 PM/)).toBeInTheDocument();
+    rec = FakeRecognition.latest;
+    rec.hear(['yes', true]);
+    await act(async () => { rec.onend?.(); });
+    expect(onCreateTask).toHaveBeenCalledWith(expect.objectContaining({ title: 'call mom', dueTime: '17:00' }));
+    expect(finishSpeaking().join(' ')).toContain("I've booked call mom for you");
+  });
+
+  it('uses a built-in voice when the online one fails', () => {
+    open();
+    talkTo('Aarav');
+    const failed = synth.speak.mock.lastCall![0];
+    act(() => failed.onerror?.());
+    const retry = synth.speak.mock.lastCall![0];
+    expect(retry.text).toBe(failed.text);
+    expect(retry.voice!.name).toContain('David');
+  });
+
+  it('suggests Edge only when natural voices are missing', () => {
+    const { unmount } = open();
+    expect(screen.queryByText(/Microsoft Edge/)).not.toBeInTheDocument();
+    unmount();
+    synth.getVoices.mockReturnValueOnce([voiceNamed('Google UK English Female', 'en-GB')]);
+    open();
+    expect(screen.getByText(/Microsoft Edge/)).toBeInTheDocument();
+  });
+});
+
+describe('Converse wording', () => {
+  const JARGON = /\b(graph|nodes?|links|in-browser|APIs?|candidates?|extract\w*|draft|via|localhost)\b|item\(s\)|task\/|\/booking/i;
+
+  it.each([
+    ['with tasks', 'Submit the report on 24 December 2026 at 10:00', 'what did the document say about the report'],
+    ['without tasks', 'The sky was very blue.', 'what did the document say'],
+  ])('uses plain words before and after a document %s is added', async (_case, content, question) => {
+    Element.prototype.scrollTo = vi.fn() as never;
+    const { container } = render(<ConverseView tasks={[]} onCreateTask={onCreateTask} isPreview />);
+    expect(container.textContent).not.toMatch(JARGON);
+
+    const file = new File([content], 'notes.txt', { type: 'text/plain' });
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+    expect(await screen.findByRole('button', { name: /notes\.txt/ })).toBeInTheDocument();
+
+    fireEvent.change(box(), { target: { value: question } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    const replies = container.textContent!.replace(question, '');
+    expect(replies).not.toMatch(JARGON);
   });
 });

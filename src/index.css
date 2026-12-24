@@ -457,3 +457,14 @@ a {
   .listening-bar { animation: none; }
   .listening-bar:nth-child(odd) { transform: scaleY(0.5); }
 }
+
+/* Converse messages settle in as they arrive */
+@keyframes converse-message {
+  from { opacity: 0; transform: translateY(6px); }
+}
+.converse-message {
+  animation: converse-message 220ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .converse-message { animation: none; }
+}

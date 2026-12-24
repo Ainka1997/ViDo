@@ -38,7 +38,7 @@ export interface SpeechInputHandlers {
   onTranscript: (text: string) => void;
   /** The finished transcript; never empty. */
   onComplete: (text: string) => void;
-  onError: (message: string) => void;
+  onError: (message: string, error: string) => void;
 }
 
 /** Collapses spaces and rewrites "10 p.m." as "10 pm", the form the time parser reads. */
@@ -54,18 +54,18 @@ export function speechErrorMessage(error: string): string {
     case 'not-allowed':
     case 'service-not-allowed':
       return window.isSecureContext === false
-        ? 'Voice input needs a secure page. Open ViDo over https or on localhost and try again.'
-        : "Microphone access is blocked. Allow the microphone for this site in your browser's settings, then try again.";
+        ? 'I\'m sorry, voice input only works on a secure page. Please check that the web address starts with https, then try again.'
+        : "I'm sorry, microphone access is blocked. Please allow the microphone for this site in your browser's settings, then try again.";
     case 'audio-capture':
-      return 'No microphone was found. Connect one, or check your system sound settings, then try again.';
+      return 'I\'m sorry, no microphone was found. Please connect one, or check your system sound settings, then try again.';
     case 'network':
-      return "Your browser couldn't reach its speech recognition service. Check your connection, or try Chrome or Edge.";
+      return "I'm sorry, I couldn't turn your speech into text. Please check your internet connection, or try Chrome or Edge.";
     case 'no-speech':
-      return "I didn't hear anything. Select the microphone and try again.";
+      return "I'm sorry, I didn't hear anything. Please select the microphone and try again.";
     case 'unsupported':
-      return 'Voice input is not supported in this browser. Try Chrome or Edge, or type your request.';
+      return 'I\'m sorry, voice input is not supported in this browser. Please try Chrome or Edge, or type your request.';
     default:
-      return 'Voice input stopped unexpectedly. Please try again.';
+      return 'I\'m sorry, voice input stopped unexpectedly. Please try again.';
   }
 }
 
@@ -91,7 +91,7 @@ export function useSpeechInput(handlers: SpeechInputHandlers) {
     release(session);
     const { transcript, error } = session;
     if (transcript && (!error || error === 'no-speech')) handlersRef.current.onComplete(transcript);
-    else handlersRef.current.onError(speechErrorMessage(error ?? 'no-speech'));
+    else handlersRef.current.onError(speechErrorMessage(error ?? 'no-speech'), error ?? 'no-speech');
   }, [release]);
 
   const stopSession = useCallback((session: Session) => {
@@ -125,7 +125,7 @@ export function useSpeechInput(handlers: SpeechInputHandlers) {
     >;
     const RecognitionClass = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
     if (!RecognitionClass) {
-      handlersRef.current.onError(speechErrorMessage('unsupported'));
+      handlersRef.current.onError(speechErrorMessage('unsupported'), 'unsupported');
       return;
     }
 

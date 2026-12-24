@@ -1,9 +1,11 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, FileText, Mic, Send, Sparkles, Volume2, VolumeX } from 'lucide-react';
-import { Badge, Button } from '../../../components/ui';
+import { ArrowUpRight, CalendarClock, FileText, Mic, Paperclip, PhoneOff, Send } from 'lucide-react';
+import { Button } from '../../../components/ui';
 import type { SampleTask } from '../../../data/sampleTasks';
 import { answerTaskQuery, parseTaskQuery } from '../../../data/taskQuery';
 import { getTodayDateString } from '../../../utils/dateUtils';
+import { AgentAvatar, ConverseMessage, formatDates } from '../ConverseMessage';
+import { useAgentVoice, VOICE_AGENTS, type VoiceAgent } from '../useAgentVoice';
 import { useSpeechInput } from '../useSpeechInput';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -16,6 +18,8 @@ interface ChatMessage {
   id: string;
   role: Role;
   liveTaskList?: boolean;
+  /** The voice agent that gave this reply, if any. */
+  agent?: string;
   text: string;
   createdAt: string;
 }
@@ -301,12 +305,12 @@ function retrieveGraphAnswer(graph: DocGraph, question: string, todayStr: string
 
   if (scored.length === 0) {
     const drafts = graphToDrafts(graph, todayStr);
-    if (drafts.length === 0) return `I read "${graph.name}", but I couldn't find task/booking items. Ask me to "book ..." with a date/time, or upload a document that contains tasks.`;
-    return `I found ${drafts.length} task/booking item(s) in "${graph.name}". Top one: "${drafts[0].title}"${drafts[0].dueDate ? ` on ${drafts[0].dueDate}` : ''}${drafts[0].dueTime ? ` at ${drafts[0].dueTime}` : ''}. Say "book it" to add it.`;
+    if (drafts.length === 0) return `I read "${graph.name}", but I couldn't find any tasks in it. Tell me what to book and when, or upload a different document.`;
+    return `I found ${drafts.length} ${drafts.length === 1 ? 'task' : 'tasks'} in "${graph.name}". The first is "${drafts[0].title}"${drafts[0].dueDate ? ` on ${drafts[0].dueDate}` : ''}${drafts[0].dueTime ? ` at ${drafts[0].dueTime}` : ''}. Say "book it" to add it.`;
   }
 
   const lines = scored.map((s, i) => `${i + 1}. ${s.node.source}`);
-  return `From "${graph.name}" (graph-matched):\n${lines.join('\n')}\n\nIf you want, say "book task 1" (or give a task name/date/time) and I'll add it.`;
+  return `I found this in "${graph.name}":\n${lines.join('\n')}\n\nIf you want, say "book task 1" (or tell me the task, date and time) and I'll add it.`;
 }
 function makeTaskFromDraft(draft: BookingDraft): SampleTask {
   const now = new Date().toISOString();
@@ -347,44 +351,53 @@ function detectBookingDraft(text: string, todayStr: string, graph: DocGraph | nu
   if (!explicit) return null;
   const title = extractTitle(text);
   if (!title || title.length < 2) return null;
-  return { title, dueDate: date || todayStr, dueTime: time, description: graph ? `Booked via Converse using document context: ${graph.name}` : 'Booked via Converse', confidence: 0.7 + (date ? 0.15 : 0) + (time ? 0.1 : 0), source: text };
+  return { title, dueDate: date || todayStr, dueTime: time, description: graph ? `Added from Converse, using ${graph.name}` : 'Added from Converse', confidence: 0.7 + (date ? 0.15 : 0) + (time ? 0.1 : 0), source: text };
 }
+const confirmBooking = (draft: BookingDraft) =>
+  `Certainly. I'll book "${draft.title}" for ${draft.dueDate}${draft.dueTime ? ` at ${draft.dueTime}` : ''}.\nShall I go ahead? Please say "yes" or "no".`;
+
+const FAREWELL = "Thank you. It was a pleasure helping you. Have a lovely day!";
+
 export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTasks = tasks, onEditTask, onCreateTask, isPreview = false }) => {
   const todayStr = getTodayDateString();
-  const [messages, setMessages] = useState<ChatMessage[]>([{ id: uid('m'), role: 'assistant', createdAt: new Date().toISOString(), text: "I'm Converse. I can help with task and task-booking only. You can type, use voice, or upload a document (PDF/.txt/.md/.csv) and I'll extract booking items using an in-browser graph." }]);
+  const [messages, setMessages] = useState<ChatMessage[]>([{ id: uid('m'), role: 'assistant', createdAt: new Date().toISOString(), text: "Hello, I'm Converse. I'd be happy to help you find and add tasks. Please type, speak, or upload a document, and I'll look for tasks in it." }]);
   const [input, setInput] = useState('');
-  const [speakingEnabled, setSpeakingEnabled] = useState(false);
+  const [agent, setAgent] = useState<VoiceAgent | null>(null);
   const [graph, setGraph] = useState<DocGraph | null>(null);
   const [pendingDraft, setPendingDraft] = useState<BookingDraft | null>(null);
   const [pendingSlot, setPendingSlot] = useState<{ dueDate?: string; dueTime?: string; title?: string } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const typedBeforeVoiceRef = useRef('');
-  const speakingRef = useRef(false);
+  const agentRef = useRef<VoiceAgent | null>(null);
+  const agentVoice = useAgentVoice();
+  const inputRef = useRef('');
+  inputRef.current = input;
+  const missedTurnsRef = useRef(0);
+  const endAfterReplyRef = useRef(false);
   const drafts = useMemo(() => (graph ? graphToDrafts(graph, todayStr) : []), [graph, todayStr]);
 
-  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }); }, [messages]);
-  useEffect(() => () => window.speechSynthesis?.cancel(), []);
+  useEffect(() => {
+    // Show the newest message from its first line; a long answer should not open at its end.
+    const list = listRef.current;
+    const newest = list?.querySelector<HTMLElement>('.converse-message:last-child');
+    if (list && newest) list.scrollTo({ top: newest.offsetTop - 16, behavior: 'smooth' });
+  }, [messages]);
 
+  /** In a voice chat, reads the reply aloud and then listens for the next request. */
   const speak = (text: string) => {
-    if (!speakingRef.current) return;
-    const synth = window.speechSynthesis;
-    if (!synth) return;
-    // Chrome can drop an utterance queued right after a needless cancel().
-    if (synth.speaking || synth.pending) synth.cancel();
-    const utter = new SpeechSynthesisUtterance(text.slice(0, 500));
-    synth.speak(utter);
-  };
-
-  const toggleSpeaking = () => {
-    const enabled = !speakingRef.current;
-    speakingRef.current = enabled;
-    setSpeakingEnabled(enabled);
-    if (enabled) speak('Voice replies are on.');
-    else window.speechSynthesis?.cancel();
+    const current = agentRef.current;
+    if (!current) return;
+    voice.cancel();
+    agentVoice.speak(text, current, () => {
+      if (endAfterReplyRef.current) endVoiceChat();
+      // Leave the microphone off while the user is typing.
+      else if (!inputRef.current.trim()) listen();
+    });
   };
 
   const push = (role: Role, text: string, liveTaskList = false) => {
-    setMessages((prev) => [...prev, { id: uid('m'), role, text, liveTaskList, createdAt: new Date().toISOString() }]);
+    setMessages((prev) => [...prev, { id: uid('m'), role, text, liveTaskList, agent: role === 'assistant' ? agentRef.current?.name : undefined, createdAt: new Date().toISOString() }]);
     if (role === 'assistant') speak(text);
   };
 
@@ -413,10 +426,12 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
           added++;
         } catch { failed++; }
       }
-      const result = [added === 1 && selection.length === 1 ? `Booked "${selection[0].title}".` : `Booked ${added} tasks.`];
-      if (duplicates) result.push(`${duplicates} already scheduled.`);
-      if (incomplete) result.push(`${incomplete} need a date or time. Choose one to fill in the details.`);
-      if (failed) result.push(`${failed} could not be saved. You can retry.`);
+      const result: string[] = [];
+      if (added) result.push(added === 1 ? `I've booked ${selection.length === 1 ? `"${selection[0].title}"` : 'one task'} for you.` : `I've booked ${added} tasks for you.`);
+      if (duplicates) result.push(duplicates === 1 ? 'One task was already scheduled, so I left it as it is.' : `${duplicates} tasks were already scheduled, so I left them as they are.`);
+      if (incomplete) result.push(`${incomplete === 1 ? 'One task still needs' : `${incomplete} tasks still need`} a date or time. Please choose one so I can add the details.`);
+      if (failed) result.push(`I'm sorry, ${failed === 1 ? 'one task' : `${failed} tasks`} could not be saved. Please try again.`);
+      if (!failed && !incomplete) result.push('Is there anything else I can help you with?');
       push('assistant', result.join(' '));
     } finally { saving.current = false; }
   };
@@ -430,9 +445,10 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
   ).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   const formatList = (choice: ListScope) => {
     const items = listFor(choice);
-    return [`${choice === 'all' ? 'All' : choice === 'active' ? 'Active' : 'Completed'} tasks (${items.length})`,
+    const kind = choice === 'all' ? '' : `${choice} `;
+    return [items.length ? `Of course. Here are ${choice === 'all' ? 'all ' : ''}your ${kind}tasks (${items.length}):` : `You have no ${kind}tasks at the moment.`,
       ...items.map((task, index) => `${index + 1}. ${task.title} - ${task.state} | ${task.dueDate} ${task.dueTime || ''}`.trim()),
-      ...(items.length ? ['Say "edit task 1" to open its details.'] : [])].join('\n');
+      ...(items.length ? ['To open one, please say "edit task 1".'] : [])].join('\n');
   };
   const liveList = formatList(scope || 'active');
   const showList = (choice: ListScope) => {
@@ -444,6 +460,9 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
     push('assistant', formatList(choice), true);
   };
 
+  const politeResult = (result: { tasks: SampleTask[]; text: string }) =>
+    `${result.tasks.length ? "Of course. Here's what I found." : "I've checked for you."}\n${result.text}`;
+
   const answer = (raw: string) => {
     const text = normalizeSpace(raw);
     if (!text) return;
@@ -451,12 +470,32 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
     const lower = text.toLowerCase();
     const yes = /^(yes|yep|sure|confirm|ok|okay|book it|do it)\b/i.test(lower);
     const no = /^(no|cancel|stop|dont|don't)\b/i.test(lower);
+    if (!pendingDraft && !pendingSlot && !offeredAll && !choosingScope) {
+      const bare = lower.replace(/[.,!?]/g, '').trim();
+      if (/^(no|nope|nothing)( (thanks|thank you|thats all|nothing|nothing else|else))*$|^(thats all|im done)( (thanks|thank you|for now))*$/.test(bare.replace(/'/g, ''))) {
+        endAfterReplyRef.current = true;
+        push('assistant', FAREWELL);
+        return;
+      }
+      if (/^(thanks|thank you|thankyou)( (so|very) much| a lot)?$/.test(bare)) {
+        push('assistant', "You're very welcome. Is there anything else I can help you with?");
+        return;
+      }
+      if (/^(hello|hi|hey|namaste|good (morning|afternoon|evening))( there| ananya| aarav| converse)?$/.test(bare)) {
+        push('assistant', 'Hello! How may I help you with your tasks?');
+        return;
+      }
+      if (/^(yes|yep|sure|ok|okay)( please)?$/.test(bare)) {
+        push('assistant', 'Of course. What would you like me to do?');
+        return;
+      }
+    }
     const edit = lower.match(/^edit\s+(?:(?:task|s\.?\s*no\.?)\s*)?#?(\d+)[.!]?$/);
     if (edit) {
       const sourceList = lastShownTasks ?? (scope ? listFor(scope) : []);
       const item = sourceList[Number(edit[1]) - 1];
-      if (!item) push('assistant', 'Choose a number from the latest workspace task list. Say "show all tasks" to see it.');
-      else { onEditTask?.(item); push('assistant', `Opened "${item.title}". Choose Edit to make changes.`); }
+      if (!item) push('assistant', 'I\'m sorry, I couldn\'t find that number. Please say "show all tasks" to see the list, then choose one.');
+      else { endAfterReplyRef.current = true; onEditTask?.(item); push('assistant', `Certainly. I've opened "${item.title}" for you. Please choose Edit to make changes.`); }
       return;
     }
     const parsedQuery = !isBookingIntent(lower) ? parseTaskQuery(text, todayStr) : null;
@@ -466,7 +505,7 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
         const result = answerTaskQuery(dashboardTasks, text, todayStr);
         if (result) {
           setLastShownTasks(result.tasks);
-          push('assistant', result.text);
+          push('assistant', politeResult(result));
           return;
         }
       }
@@ -482,49 +521,49 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
       else if (active || (choosingScope && yes)) showList('active');
       else if (completed) showList('completed');
       else if (listQuery && scope) showList(scope);
-      else if (listQuery) { setChoosingScope(true); push('assistant', 'Do you mean active tasks only? Say "yes" for active, "completed" for completed tasks, or "both" for all non-archived tasks.'); }
-      else if (/^(cancel|stop)$/.test(lower)) { setChoosingScope(false); push('assistant', 'Cancelled.'); }
+      else if (listQuery) { setChoosingScope(true); push('assistant', 'Certainly. Would you like to see active tasks only? Please say "yes" for active, "completed" for completed tasks, or "both" to see them together.'); }
+      else if (/^(cancel|stop)$/.test(lower)) { setChoosingScope(false); push('assistant', 'No problem. I\'ve cancelled that.'); }
       else { setChoosingScope(false); }
       if (listQuery || active || completed || yes || /^(no|both|all|everything|cancel|stop)\b/.test(lower)) return;
     }
     const bookAll = /^(?:(?:yes|ok|okay)[, ]+)?(?:please\s+)?(?:book|schedule|add)\s+(?:them\s+)?all(?:\s+(?:of (?:them|these)|(?:the )?tasks))?[.!]?$/i.test(lower);
-    const confirmAll = offeredAll && /^(yes|yep|sure|confirm|ok|okay|do it)(?:[, ]+all(?: of them)?)?[.!]?$/i.test(lower);
+    const confirmAll = offeredAll && /^(yes|yep|sure|confirm|ok|okay|do it)(?:[, ]+all(?: of them)?)?(?:[, ]+please)?[.!]?$/i.test(lower);
     if (bookAll || confirmAll) {
-      if (!drafts.length) push('assistant', 'Upload a task document first.');
+      if (!drafts.length) push('assistant', 'Please upload a document with your tasks first, and I\'ll gladly add them.');
       else void handleCreate(drafts);
       return;
     }
-    if (offeredAll && no) { setOfferedAll(false); push('assistant', 'Okay, nothing booked.'); return; }
+    if (offeredAll && no) { setOfferedAll(false); push('assistant', 'No problem. I haven\'t booked anything.'); return; }
     if (offeredAll && isBookingIntent(lower)) setOfferedAll(false);
     const numbered = lower.match(/^book\s+(?:task\s+)?(\d+)[.!]?$/);
     if (numbered && !drafts[Number(numbered[1]) - 1]) {
-      push('assistant', 'Choose a task number from the document list.');
+      push('assistant', 'I\'m sorry, I couldn\'t find that number. Please choose a task from the document list.');
       return;
     }
     if (pendingDraft && yes) { void handleCreate([pendingDraft]); return; }
-    if (pendingDraft && no) { setPendingDraft(null); push('assistant', 'Okay, cancelled that booking draft.'); return; }
+    if (pendingDraft && no) { setPendingDraft(null); push('assistant', 'No problem. I\'ve cancelled that booking.'); return; }
 
     if (pendingSlot) {
-      if (no) { setPendingSlot(null); push('assistant', 'Okay, cancelled that booking.'); return; }
+      if (no) { setPendingSlot(null); push('assistant', 'No problem. I\'ve cancelled that booking.'); return; }
       const newIntent = isBookingIntent(lower) || /^(book|schedule|add|create|remind)\b/i.test(text.trim());
       if (!newIntent) {
         const slotDate = parseDateFromText(text, todayStr) || pendingSlot.dueDate;
         const slotTime = parseTimeFromText(text) || pendingSlot.dueTime;
         const title = pendingSlot.title || extractTitle(text) || normalizeSpace(text).slice(0, 80);
         const missingNow: string[] = [];
-        if (!title || title.length < 3) missingNow.push('task/topic');
-        if (!slotDate) missingNow.push('date (e.g. tomorrow or 2026-12-24)');
+        if (!title || title.length < 3) missingNow.push('task name');
+        if (!slotDate) missingNow.push('date (e.g. tomorrow or 24 December)');
         if (!slotTime) missingNow.push('time (e.g. 10:15 AM)');
         if (missingNow.length > 0) {
           setPendingSlot({ dueDate: slotDate, dueTime: slotTime, title: title && title.length >= 3 ? title : pendingSlot.title });
-          const have = [title && title.length >= 3 ? `topic: "${title}"` : null, slotDate ? `date: ${slotDate}` : null, slotTime ? `time: ${slotTime}` : null].filter(Boolean);
-          push('assistant', `I still need: ${missingNow.join(', ')}.${have.length ? `\nI got: ${have.join(', ')}.` : ''}\nPlease reply with the missing details.`);
+          const have = [title && title.length >= 3 ? `task: "${title}"` : null, slotDate ? `date: ${slotDate}` : null, slotTime ? `time: ${slotTime}` : null].filter(Boolean);
+          push('assistant', `Thank you. Could you please also tell me the ${missingNow.join(', and the ')}?${have.length ? `\nSo far I have ${have.join(', ')}.` : ''}`);
           return;
         }
-        const draft: BookingDraft = { title, dueDate: slotDate || todayStr, dueTime: slotTime, description: 'Booked via Converse', confidence: 0.9, source: text };
+        const draft: BookingDraft = { title, dueDate: slotDate || todayStr, dueTime: slotTime, description: 'Added from Converse', confidence: 0.9, source: text };
         setPendingSlot(null);
         setPendingDraft(draft);
-        push('assistant', `I can book this task:\n- Title: ${draft.title}\n- Due: ${draft.dueDate}${draft.dueTime ? ` ${draft.dueTime}` : ''}\n- Source: your message\n\nReply "yes" to confirm, or "no" to cancel.`);
+        push('assistant', confirmBooking(draft));
         return;
       }
       setPendingSlot(null);
@@ -534,18 +573,18 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
       const result = answerTaskQuery(dashboardTasks, text, todayStr);
       if (result) {
         setLastShownTasks(result.tasks);
-        push('assistant', result.text);
+        push('assistant', politeResult(result));
         return;
       }
     }
     if (/\btasks?\b/i.test(text) && !/\b(document|file|today|tomorrow|tommorow|tmrw|yesterday|overdue|upcoming|completed|pending|archived|week|month|year|back|ago)\b/i.test(text)
         && !parsedQuery && !isBookingIntent(text) && /\b(all|every|list|show|many|count|total|what|which)\b/i.test(text)) {
       if (scope) showList(scope);
-      else { setChoosingScope(true); push('assistant', 'Active tasks only? Reply yes, completed, or both.'); }
+      else { setChoosingScope(true); push('assistant', 'Would you like to see active tasks only? Please say "yes", "completed" or "both".'); }
       return;
     }
     if (!isTaskRelated(text) && !pendingSlot) {
-      push('assistant', 'I can help with tasks and task booking only. Try: "show my today tasks", "book a task to call mom tomorrow at 5pm", or upload a task document.');
+      push('assistant', 'I\'m sorry, I can only help with tasks. You could try: "show my today tasks", "book a task to call mom tomorrow at 5pm", or upload a document with your tasks.');
       return;
     }
     if (/\b(show|list|what|which|summary|today|tomorrow|upcoming|overdue|pending|completed?)\b/i.test(lower) && !isBookingIntent(lower)) {
@@ -561,22 +600,22 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
       const explicitDate = draft.source === text ? parseDateFromText(text, todayStr) : draft.dueDate;
       const explicitTime = draft.source === text ? parseTimeFromText(text) : draft.dueTime;
       const missing: string[] = [];
-      if (!draft.title || draft.title.trim().length < 3) missing.push('task/topic');
-      if (!explicitDate) missing.push('date (e.g. tomorrow or 2026-12-24)');
+      if (!draft.title || draft.title.trim().length < 3) missing.push('task name');
+      if (!explicitDate) missing.push('date (e.g. tomorrow or 24 December)');
       if (!explicitTime) missing.push('time (e.g. 10:15 AM)');
       if (missing.length > 0) {
         setPendingSlot({ dueDate: explicitDate, dueTime: explicitTime, title: draft.title || undefined });
         const have = [
-          draft.title ? `topic: "${draft.title}"` : null,
+          draft.title ? `task: "${draft.title}"` : null,
           explicitDate ? `date: ${explicitDate}` : null,
           explicitTime ? `time: ${explicitTime}` : null,
         ].filter(Boolean);
-        push('assistant', `I can help book that, but I still need: ${missing.join(', ')}.${have.length ? `\nI got: ${have.join(', ')}.` : ''}\nPlease reply with the missing details.`);
+        push('assistant', `I'd be happy to book that. Could you please tell me the ${missing.join(', and the ')}?${have.length ? `\nSo far I have ${have.join(', ')}.` : ''}`);
         return;
       }
       setPendingSlot(null);
       setPendingDraft(draft);
-      push('assistant', `I can book this task:\n- Title: ${draft.title}\n- Due: ${draft.dueDate}${draft.dueTime ? ` ${draft.dueTime}` : ''}\n- Source: ${draft.source === text ? 'your message' : 'document graph'}\n\nReply "yes" to confirm, or "no" to cancel.`);
+      push('assistant', confirmBooking(draft));
       return;
     }
     const hasIntent = isBookingIntent(lower) || /^(book|schedule|add|create|remind)\b/i.test(text.trim());
@@ -588,26 +627,66 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
       if (!date) missing.push('date');
       if (!time) missing.push('time');
       const when = `${date ? ` for ${date}` : ''}${time ? ` at ${time}` : ''}`;
-      push('assistant', `Sure — what task should I book${when}? Please tell me the task/topic${missing.length ? ` and ${missing.join(' and ')}` : ''}.`);
+      push('assistant', `Certainly. What task would you like me to book${when}? Please tell me the task name${missing.length ? ` and ${missing.join(' and ')}` : ''}.`);
       return;
     }
     if (graph) { push('assistant', retrieveGraphAnswer(graph, text, todayStr)); return; }
-    push('assistant', "I can book tasks. Tell me what to book and when, for example: \"Book a task to submit report tomorrow at 10:00\". You can also upload a document and I'll extract task bookings from it.");
+    push('assistant', "I'd be glad to book a task for you. Please tell me what to book and when, for example: \"Book a task to submit report tomorrow at 10:00\". You can also upload a document and I'll look for tasks in it.");
   };
 
   const withTypedText = (spoken: string) => normalizeSpace(`${typedBeforeVoiceRef.current} ${spoken}`);
   const voice = useSpeechInput({
     onTranscript: (text) => setInput(withTypedText(text)),
-    onComplete: (text) => { setInput(''); answer(withTypedText(text)); },
-    onError: (message) => push('assistant', message),
+    onComplete: (text) => {
+      missedTurnsRef.current = 0;
+      setInput('');
+      const request = withTypedText(text);
+      if (!agentRef.current) { answer(request); return; }
+      if (/^(ok(ay)?\s+)?(good\s?bye|bye(\s+bye)?|hang up|(end|stop)\s+(the\s+)?(voice\s+)?chat)[.!]?$/i.test(request)) {
+        push('user', request);
+        endAfterReplyRef.current = true;
+        push('assistant', FAREWELL);
+        return;
+      }
+      // "Ananya, book a task..." should not put the agent's name in the task.
+      answer(request.replace(/^((hey|hi|hello|ok|okay)\s+)?(ananya|aa?rav)\b[\s,.!]*(?=\S)/i, ''));
+    },
+    onError: (message, error) => {
+      if (!agentRef.current) { push('assistant', message); return; }
+      if (error === 'no-speech' && missedTurnsRef.current === 0) {
+        missedTurnsRef.current += 1;
+        push('assistant', "I'm sorry, I didn't hear anything. Are you still there?");
+        return;
+      }
+      endVoiceChat();
+      push('assistant', error === 'no-speech' ? 'I\'m sorry, I couldn\'t hear you, so I\'ve ended the voice chat. Please choose my name whenever you\'d like to talk again.' : message);
+    },
   });
   const { listening } = voice;
 
-  const startVoice = () => {
+  const listen = () => {
     // Otherwise the microphone picks up the reply being read aloud.
-    window.speechSynthesis?.cancel();
-    typedBeforeVoiceRef.current = input;
+    agentVoice.cancel();
+    typedBeforeVoiceRef.current = inputRef.current;
     voice.start();
+  };
+
+  const startVoiceChat = (next: VoiceAgent) => {
+    agentRef.current = next;
+    setAgent(next);
+    missedTurnsRef.current = 0;
+    endAfterReplyRef.current = false;
+    if (listening) setInput(typedBeforeVoiceRef.current);
+    push('assistant', `Hello, I'm ${next.name}. How may I help you with your tasks today?`);
+  };
+
+  const endVoiceChat = () => {
+    agentRef.current = null;
+    setAgent(null);
+    endAfterReplyRef.current = false;
+    if (listening) setInput(typedBeforeVoiceRef.current);
+    agentVoice.cancel();
+    voice.cancel();
   };
 
   const handleDocUpload = async (file: File | null) => {
@@ -617,12 +696,12 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
     const isPdf = lower.endsWith('.pdf') || file.type === 'application/pdf';
     const isText = /(\.txt|\.md|\.csv|\.log|\.json)$/i.test(lower) || (file.type || '').startsWith('text/') || file.type === 'application/json';
     if (!isPdf && !isText) {
-      push('assistant', `I can read PDF and plain text documents (.pdf, .txt, .md, .csv, .json). "${name}" is not supported.`);
+      push('assistant', `I’m sorry, I can’t open "${name}". Please upload a PDF or a text file.`);
       return;
     }
     try {
       const text = isPdf ? await readPdfText(file) : await file.text();
-      if (!normalizeSpace(text)) { push('assistant', `Document "${name}" has no readable text.`); return; }
+      if (!normalizeSpace(text)) { push('assistant', `I'm sorry, I couldn't find any text in "${name}". Please try another file.`); return; }
       const g = buildGraph(name, text.slice(0, 30000));
       setGraph(g);
       setPendingDraft(null);
@@ -630,137 +709,183 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
       const found = graphToDrafts(g, todayStr);
       setOfferedAll(found.length > 0);
       push('assistant', found.length
-        ? `I found ${found.length} ${found.length === 1 ? 'task' : 'tasks'} in "${name}".\n${found.map((d, i) => `${i + 1}. ${d.title} — ${d.dueDate || 'date needed'}, ${d.dueTime || 'time needed'}`).join('\n')}\nBook all tasks that have a date and time? Reply "yes", "book task 1", or "no".`
-        : `Loaded "${name}" into the in-browser task graph (${g.nodes.length} nodes, ${g.edges.length} links), but no clear task/booking items were found. Ask a task question about it or say "book ..." with details.`);
+        ? `I found ${found.length} ${found.length === 1 ? 'task' : 'tasks'} in "${name}".\n${found.map((d, i) => `${i + 1}. ${d.title} — ${d.dueDate || 'date needed'}, ${d.dueTime || 'time needed'}`).join('\n')}\nWould you like me to book every task that has a date and time? Please say "yes", "book task 1" or "no".`
+        : `I read "${name}", but I’m sorry, I couldn’t find any clear tasks in it. Please ask me a question about it, or tell me what to book and when.`);
     } catch {
-      push('assistant', `I couldn't read "${name}". Please try another PDF/text document.`);
+      push('assistant', `I'm sorry, I couldn't read "${name}". Please try another PDF or text file.`);
     }
   };
 
   const send = () => { voice.cancel(); const v = input; setInput(''); answer(v); };
 
+  const cancelDraft = () => { setPendingDraft(null); push('assistant', 'No problem. I\'ve cancelled that booking.'); };
+  const suggestions = [
+    ...(drafts.length ? ['Book task 1'] : []),
+    'What tasks do I have tomorrow?', 'Show my today tasks', 'What tasks are overdue?',
+    'Total tasks in January', 'Tasks from a month back', 'Book a task to review PR tomorrow at 10:00',
+  ];
+  const iconButton = 'inline-flex items-center justify-center h-10 w-10 rounded-full shrink-0 cursor-pointer transition-colors text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]';
+
   return (
     <div className={`grid grid-cols-1 lg:grid-cols-12 lg:overflow-hidden ${isPreview ? 'lg:h-[calc(100vh-114px)]' : 'lg:h-[calc(100vh-72px)]'}`}>
-      <div className="lg:col-span-8 xl:col-span-9 flex flex-col min-w-0 min-h-0 border-r border-[var(--line)]">
-        <div className="px-6 sm:px-8 pt-6 pb-4 border-b border-[var(--line)] bg-[var(--surface)] shrink-0">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold tracking-[0.14em] uppercase text-[var(--accent)] mb-1.5">Workspace</p>
-              <h1 className="font-display font-bold text-[clamp(26px,3.2vw,36px)] tracking-[-0.03em] text-[var(--ink)] leading-[1.1]">Converse</h1>
-              <p className="text-[13px] text-[var(--muted)] mt-1.5">Voice + chat for task and task booking. Upload a PDF/text document to extract bookings with an in-browser graph.</p>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <Button variant="ghost" size="sm" onClick={toggleSpeaking} aria-label={speakingEnabled ? 'Disable voice replies' : 'Enable voice replies'}>
-                {speakingEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-                <span className="hidden sm:inline">{speakingEnabled ? 'Voice on' : 'Voice off'}</span>
-              </Button>
-              <Badge variant={graph ? 'accent' : 'neutral'}>{graph ? `Graph: ${graph.name}` : 'No document'}</Badge>
-            </div>
+      <div className="lg:col-span-8 xl:col-span-9 flex flex-col min-w-0 min-h-0 border-r border-[var(--line)] bg-[var(--canvas)]">
+        <div className="px-6 sm:px-8 py-5 border-b border-[var(--line)] bg-[var(--surface)] shrink-0">
+          <h1 className="font-display font-bold text-[28px] tracking-[-0.03em] text-[var(--ink)] leading-tight">Converse</h1>
+          <p className="text-[14px] text-[var(--muted)] mt-1">Type or speak to find and add tasks.</p>
+        </div>
+
+        <div ref={listRef} className="relative flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 py-6">
+          <div className="mx-auto max-w-[760px] space-y-5">
+            {messages.map((m) => (
+              <ConverseMessage key={m.id} role={m.role} agent={m.agent} text={m.liveTaskList ? liveList : m.text} />
+            ))}
           </div>
         </div>
 
-        <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto px-6 sm:px-8 py-5 space-y-4 bg-[var(--canvas)]">
-          {messages.map((m) => (
-            <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-[14px] leading-relaxed whitespace-pre-wrap border ${m.role === 'user' ? 'bg-[var(--accent-soft)] text-[var(--ink)] border-[var(--line)]' : 'bg-[var(--surface)] text-[var(--ink)] border-[var(--line)]'}`}>
-                {m.liveTaskList ? liveList : m.text}
+        <div className="px-4 sm:px-8 pb-4 pt-2 shrink-0">
+          <div className="mx-auto max-w-[760px] space-y-3">
+            {pendingDraft && (
+              <div className="flex flex-wrap items-center gap-3 rounded-[16px] bg-[var(--hero)] px-4 py-3">
+                <CalendarClock aria-hidden="true" className="w-5 h-5 text-[var(--hero-ink)] shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[14px] font-semibold text-[var(--hero-ink)] truncate">{pendingDraft.title}</p>
+                  <p className="text-[12px] text-[var(--hero-body)]">{formatDates(`${pendingDraft.dueDate} ${pendingDraft.dueTime ?? ''}`.trim())}</p>
+                </div>
+                <Button size="sm" variant="ghost" onClick={cancelDraft}>Cancel</Button>
+                <Button size="sm" variant="primary" onClick={() => handleCreate([pendingDraft])}>Confirm</Button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              {!agent && <span className="mr-1 text-[13px] text-[var(--muted)]">Start a voice chat with</span>}
+              {VOICE_AGENTS.map((option) => {
+                const active = agent?.name === option.name;
+                return (
+                  <button
+                    key={option.name}
+                    type="button"
+                    onClick={() => { if (!active) startVoiceChat(option); }}
+                    aria-pressed={active}
+                    aria-label={`Voice chat with ${option.name}`}
+                    className={`inline-flex items-center gap-2 h-10 pl-1 pr-4 rounded-full border text-[14px] font-semibold cursor-pointer transition-colors text-[var(--ink)] ${active ? 'bg-[var(--accent-soft)] border-[var(--accent)]' : 'bg-[var(--surface)] border-[var(--line-strong)] hover:bg-[var(--surface-hover)]'}`}
+                  >
+                    <span className="relative inline-flex">
+                      {active && agentVoice.speaking && <span aria-hidden="true" className="absolute inset-0 rounded-full bg-[var(--accent)] opacity-30 animate-ping motion-reduce:hidden" />}
+                      <AgentAvatar name={option.name} className="relative h-8 w-8" />
+                    </span>
+                    {option.name}
+                  </button>
+                );
+              })}
+              <p role="status" className={listening || agent ? `flex items-center gap-2 px-1 text-[13px] font-semibold ${listening ? 'text-[var(--red)]' : 'text-[var(--muted)]'}` : 'sr-only'}>
+                {listening && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--red)] animate-pulse motion-reduce:animate-none" />}
+                {listening
+                  ? (agent ? `${agent.name} is listening…` : 'Listening… please speak')
+                  : agent && (agentVoice.speaking ? `${agent.name} is speaking…` : 'Paused. Select the microphone to speak.')}
+              </p>
+              {agent && (
+                <button type="button" onClick={endVoiceChat} className="ml-auto inline-flex items-center gap-2 h-10 px-4 rounded-full bg-[var(--red-soft)] text-[13px] font-semibold text-[var(--red)] cursor-pointer hover:bg-[var(--red)] hover:text-[var(--surface)] transition-colors">
+                  <PhoneOff aria-hidden="true" className="w-4 h-4" />
+                  End chat
+                </button>
+              )}
+            </div>
+
+            <div className={`rounded-[20px] border bg-[var(--surface)] transition-colors ${listening ? 'border-[var(--red)]' : 'border-[var(--line-strong)] focus-within:border-[var(--focus-ring)]'}`}>
+              <textarea
+                value={input}
+                onChange={(e) => { voice.cancel(); setInput(e.target.value); }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
+                aria-label="Message Converse"
+                placeholder={listening ? 'Pause, or select the red button, to send.' : 'Ask about your tasks, or say "Book a task…"'}
+                rows={2}
+                className="block w-full bg-transparent px-4 pt-3.5 pb-1 text-[15px] text-[var(--ink)] placeholder:text-[var(--muted)] outline-none focus-visible:outline-none resize-none"
+              />
+              <div className="flex items-center gap-1 px-2 pb-2">
+                <label className={`${iconButton} focus-within:ring-2 focus-within:ring-[var(--focus-ring)]`} title="Upload a document">
+                  <Paperclip aria-hidden="true" className="w-[18px] h-[18px]" />
+                  <input ref={fileRef} type="file" aria-label="Upload a document" className="sr-only" accept=".pdf,.txt,.md,.csv,.log,.json,text/plain,text/markdown,text/csv,application/json,application/pdf" onChange={(e) => { const f = e.target.files?.[0] || null; void handleDocUpload(f); e.currentTarget.value = ''; }} />
+                </label>
+                <button
+                  type="button"
+                  onClick={listening ? voice.stop : listen}
+                  className={listening ? 'relative inline-flex items-center justify-center h-10 w-10 rounded-full shrink-0 cursor-pointer bg-[var(--red)] text-[var(--surface)]' : iconButton}
+                  aria-label={listening ? 'Stop voice input' : 'Start voice input'}
+                  title={listening ? 'Listening. Select to stop and send.' : 'Speak instead of typing'}
+                >
+                  {listening ? (
+                    <>
+                      <span aria-hidden="true" className="absolute inset-0 rounded-full bg-[var(--red)] opacity-40 animate-ping motion-reduce:hidden" />
+                      <span aria-hidden="true" data-testid="listening-bars" className="relative flex items-center gap-[3px] h-4">
+                        {[0, 150, 300, 450].map((delay) => (
+                          <span key={delay} className="listening-bar w-[3px] h-full rounded-full bg-current" style={{ animationDelay: `-${delay}ms` }} />
+                        ))}
+                      </span>
+                    </>
+                  ) : <Mic aria-hidden="true" className="w-[18px] h-[18px]" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={send}
+                  disabled={!input.trim()}
+                  aria-label="Send message"
+                  className="ml-auto inline-flex items-center gap-2 h-10 px-4 rounded-full bg-[var(--lime)] text-[14px] font-semibold text-[var(--lime-ink)] cursor-pointer transition-colors hover:bg-[var(--lime-hover)] disabled:bg-[var(--pill-track)] disabled:text-[var(--muted)] disabled:cursor-default"
+                >
+                  Send
+                  <Send aria-hidden="true" className="w-4 h-4" />
+                </button>
               </div>
             </div>
-          ))}
-        </div>
 
-        <div className="px-6 sm:px-8 py-4 border-t border-[var(--line)] bg-[var(--surface)] shrink-0 space-y-3">
-          {pendingDraft && (
-            <div className="flex flex-wrap items-center gap-2 text-[13px]">
-              <span className="text-[var(--muted)]">Pending booking:</span>
-              <span className="font-semibold text-[var(--ink)]">{pendingDraft.title}</span>
-              <Button size="sm" variant="primary" onClick={() => handleCreate([pendingDraft])}>Confirm</Button>
-              <Button size="sm" variant="ghost" onClick={() => { setPendingDraft(null); push('assistant', 'Okay, cancelled that booking draft.'); }}>Cancel</Button>
-            </div>
-          )}
-          <p role="status" className={listening ? 'flex items-center gap-2 text-[13px] font-semibold text-[var(--red)]' : 'sr-only'}>
-            {listening && (
-              <>
-                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--red)] animate-pulse motion-reduce:animate-none" />
-                Listening… speak now
-              </>
-            )}
-          </p>
-          <div className="flex items-end gap-2">
-            <label className="inline-flex items-center justify-center h-10 w-10 rounded-[10px] border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] cursor-pointer shrink-0" title="Upload document">
-              <FileText className="w-4 h-4" />
-              <input type="file" className="hidden" accept=".pdf,.txt,.md,.csv,.log,.json,text/plain,text/markdown,text/csv,application/json,application/pdf" onChange={(e) => { const f = e.target.files?.[0] || null; void handleDocUpload(f); e.currentTarget.value = ''; }} />
-            </label>
-            <button
-              type="button"
-              onClick={listening ? voice.stop : startVoice}
-              className={`relative inline-flex items-center justify-center h-10 w-10 rounded-[10px] border shrink-0 cursor-pointer ${listening ? 'bg-[var(--red)] text-[var(--surface)] border-[var(--red)]' : 'border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]'}`}
-              aria-label={listening ? 'Stop voice input' : 'Start voice input'}
-              title={listening ? 'Listening. Select to stop and send.' : 'Voice input'}
-            >
-              {listening ? (
-                <>
-                  <span aria-hidden="true" className="absolute inset-0 rounded-[10px] bg-[var(--red)] opacity-40 animate-ping motion-reduce:hidden" />
-                  <span aria-hidden="true" data-testid="listening-bars" className="relative flex items-center gap-[3px] h-4">
-                    {[0, 150, 300, 450].map((delay) => (
-                      <span key={delay} className="listening-bar w-[3px] h-full rounded-full bg-current" style={{ animationDelay: `-${delay}ms` }} />
-                    ))}
-                  </span>
-                </>
-              ) : <Mic className="w-4 h-4" />}
-            </button>
-            <textarea
-              value={input}
-              onChange={(e) => { voice.cancel(); setInput(e.target.value); }}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-              placeholder={listening ? 'Pause, or select the red button, to send.' : 'Ask about tasks or say "Book a task..."'}
-              rows={2}
-              className="flex-1 min-w-0 rounded-[12px] border border-[var(--line-strong)] bg-[var(--input-bg)] px-3.5 py-2.5 text-[14px] text-[var(--ink)] placeholder:text-[var(--faint)] outline-none focus:border-[var(--focus-ring)] resize-none"
-            />
-            <Button variant="primary" size="md" onClick={send} aria-label="Send message" className="shrink-0">
-              <Send className="w-4 h-4" />
-              <span className="hidden sm:inline">Send</span>
-            </Button>
+            <p className="text-[12px] leading-relaxed text-[var(--muted)]">
+              {!agentVoice.hasNaturalVoices && 'For the most natural voices, open ViDo in Microsoft Edge. '}
+              Your browser handles listening and speaking, and may use an online service for both. Documents are read on this device and are not uploaded.
+            </p>
           </div>
-          <p className="text-[11px] text-[var(--faint)]">Task/booking only. Voice uses browser speech APIs. Document graph is built locally in your browser; no files are saved.</p>
         </div>
       </div>
 
-      <div className="lg:col-span-4 xl:col-span-3 min-h-0 overflow-y-auto bg-[var(--surface)]">
-        <div className="px-5 py-5 border-b border-[var(--line)]">
-          <div className="flex items-center gap-2 mb-2">
-            <Sparkles className="w-4 h-4 text-[var(--accent)]" />
-            <h2 className="text-[14px] font-bold text-[var(--ink)]">Document Graph</h2>
-          </div>
-          <p className="text-[12px] text-[var(--muted)] leading-relaxed">
-            {graph ? `Loaded "${graph.name}". Nodes: ${graph.nodes.length}, links: ${graph.edges.length}.` : 'Upload a text document to build a local task graph (sentences, dates, times, task candidates).'}
-          </p>
-        </div>
-        <div className="px-5 py-4 border-b border-[var(--line)]">
-          <p className="text-[11px] font-bold tracking-[0.12em] uppercase text-[var(--faint)] mb-3">Booking candidates</p>
-          {drafts.length === 0 ? (
-            <p className="text-[13px] text-[var(--muted)]">No document booking candidates yet.</p>
-          ) : (
-            <div className="space-y-2">
+      <div className="lg:col-span-4 xl:col-span-3 min-h-0 overflow-y-auto bg-[var(--surface)] px-5 py-6 space-y-8">
+        <section>
+          <h2 className="text-[15px] font-bold text-[var(--ink)] mb-3">Your document</h2>
+          <button type="button" onClick={() => fileRef.current?.click()} className="w-full flex items-center gap-3 rounded-[16px] border border-dashed border-[var(--line-strong)] px-4 py-3.5 text-left cursor-pointer transition-colors hover:bg-[var(--surface-hover)] hover:border-[var(--accent)]">
+            <FileText aria-hidden="true" className="w-5 h-5 text-[var(--accent)] shrink-0" />
+            <span className="min-w-0">
+              <span className="block text-[14px] font-semibold text-[var(--ink)] truncate">{graph ? graph.name : 'Add a document'}</span>
+              <span className="block text-[12px] text-[var(--muted)]">{graph ? 'Select to use a different one' : 'PDF or text file'}</span>
+            </span>
+          </button>
+          {graph && (
+            <p className="mt-3 text-[13px] text-[var(--muted)]">
+              {drafts.length ? `${drafts.length} ${drafts.length === 1 ? 'task' : 'tasks'} found. Choose one to add it.` : 'No tasks were found in it.'}
+            </p>
+          )}
+          {drafts.length > 0 && (
+            <div className="mt-3 space-y-2">
               {drafts.map((d, i) => (
-                <button key={`${d.title}-${i}`} type="button" onClick={() => answer(`book task ${i + 1}`)} className="w-full text-left rounded-[12px] border border-[var(--line)] bg-[var(--canvas)] px-3 py-2.5 hover:bg-[var(--surface-hover)] cursor-pointer">
-                  <p className="text-[13px] font-semibold text-[var(--ink)] truncate">{i + 1}. {d.title}</p>
-                  <p className="text-[11px] text-[var(--muted)] mt-0.5 flex items-center gap-1"><CalendarClock className="w-3 h-3" />{d.dueDate}{d.dueTime ? ` ${d.dueTime}` : ''}</p>
+                <button key={`${d.title}-${i}`} type="button" onClick={() => answer(`book task ${i + 1}`)} className="w-full text-left rounded-[14px] border border-[var(--line)] px-3.5 py-2.5 cursor-pointer transition-colors hover:bg-[var(--surface-hover)]">
+                  <span className="block text-[14px] font-semibold text-[var(--ink)] truncate">{i + 1}. {d.title}</span>
+                  <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--muted)]">
+                    <CalendarClock aria-hidden="true" className="w-3 h-3" />
+                    {formatDates(`${d.dueDate} ${d.dueTime ?? ''}`.trim()) || 'Needs a date and time'}
+                  </span>
                 </button>
               ))}
             </div>
           )}
-        </div>
-        <div className="px-5 py-4">
-          <p className="text-[11px] font-bold tracking-[0.12em] uppercase text-[var(--faint)] mb-3">Try asking</p>
-          <div className="space-y-2">
-            {['What tasks do I have tomorrow?', 'Total tasks in January', 'Tasks from a month back', 'Show my today tasks', 'What tasks are overdue?', 'Book a task to review PR tomorrow at 10:00', 'Book task 1'].map((q) => (
-              <button key={q} type="button" onClick={() => { setInput(q); }} className="w-full text-left rounded-[10px] border border-[var(--line)] bg-[var(--canvas)] px-3 py-2 text-[12px] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] cursor-pointer">
+        </section>
+
+        <section>
+          <h2 className="text-[15px] font-bold text-[var(--ink)] mb-2">Try asking</h2>
+          <div className="-mx-2.5">
+            {suggestions.map((q) => (
+              <button key={q} type="button" onClick={() => { voice.cancel(); setInput(q); }} className="group w-full flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left text-[13px] text-[var(--muted)] cursor-pointer transition-colors hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]">
                 {q}
+                <ArrowUpRight aria-hidden="true" className="w-4 h-4 shrink-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
               </button>
             ))}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

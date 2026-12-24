@@ -93,7 +93,9 @@ Each subfolder under `src/features/` encapsulates a complete user-facing product
   - `WorkspaceTopBar.tsx`: Single-row `72px` topbar with breadcrumb, live search (`/` / `⌘K`), priority filter, notification bell, and primary CTA.
   - `WorkspaceSidebar.tsx`: Collapsible `245px` white navigation sidebar with brand mark, view links (Archived link currently hidden), Teams links, note card, user-named Settings tab, and Sign Out.
   - `useCalendar.ts` / `usePlanningTargets.ts` / `useCategories.ts`: Mode-aware hooks selecting the NestJS user API stores in `src/lib/` (live) or preview `localStorage`.
+  - `ConverseMessage.tsx`: Chat bubble, agent avatar and task list used by the Converse view.
   - `useSpeechInput.ts`: Browser speech-to-text hook behind the Converse microphone button.
+  - `useAgentVoice.ts`: Voice agents (Ananya and Aarav) and the hook that reads Converse replies aloud.
   - `TaskInspectorPane.tsx`: Live task inspector with inline editing, 10s-recoverable deletion confirmation, and newest-first Checkpoint Log (open fading top stem, closed bottom dot, composer above).
   - `TaskRow.tsx`: Horizontal, scannable task row with priority badge and checkpoint counts.
   - `TaskCard.tsx`: Detailed card representation of a task.

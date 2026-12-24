@@ -631,7 +631,7 @@ export function runTaskQuery(tasks: SampleTask[], query: ParsedTaskQuery, todayS
   if (matches.length > maxShown) {
     lines.push(`...and ${matches.length - maxShown} more.`);
   }
-  lines.push('Say "edit task 1" to open its details.');
+  lines.push('To open one, please say "edit task 1".');
 
   return { query, tasks: matches, text: lines.join('\n') };
 }
