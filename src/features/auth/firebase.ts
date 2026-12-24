@@ -62,10 +62,15 @@ export function getFirebaseInstance(): FirebaseInitResult {
 
     let authMode: AuthMode = 'firebase';
 
-    // In dev mode, connect to local Firebase CLI Auth Emulator on localhost:9099
+    // In dev mode, route Firebase Auth Emulator through the current origin
+    // (Vite proxies Auth emulator endpoints to 127.0.0.1:9099) so sign-in
+    // works over localhost, 127.0.0.1, and Tailscale hosts alike.
     if (!import.meta.env.PROD && wantsEmulator) {
+      const emulatorUrl =
+        import.meta.env.VITE_AUTH_EMULATOR_URL ||
+        (typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:9099');
       try {
-        connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
+        connectAuthEmulator(auth, emulatorUrl, { disableWarnings: true });
         authMode = 'emulator';
       } catch (emulatorErr) {
         // connectAuthEmulator throws if already connected in Vite hot reload; safe to ignore

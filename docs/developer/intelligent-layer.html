@@ -82,31 +82,70 @@
             <div class="story-card">
               <h3>Warn about tight deadlines</h3>
               <p>Flags tasks due very soon that still have zero progress notes.</p>
-              <em class="sample">“At risk — due in 18 hours, nothing logged yet.”</em>
+              <em class="sample">“At risk — due in 18h, no checkpoint logged yet.”</em>
             </div>
             <div class="story-card">
               <h3>Notice “waiting” notes</h3>
-              <p>Looks for words like <em>blocked</em>, <em>waiting</em>, or <em>pending</em> in your latest log note.</p>
-              <em class="sample">“Looks like you’re waiting on someone — check back tomorrow?”</em>
+              <p>Looks for words like <em>blocked</em>, <em>waiting</em>, <em>review</em>, <em>pending</em>, <em>call</em>, or <em>send</em> in your latest log note.</p>
+              <em class="sample">“Looks blocked on someone — add a follow-up check for tomorrow?”</em>
             </div>
             <div class="story-card">
               <h3>Spot duplicates &amp; summarize</h3>
-              <p>Warns if you already have a similar task, and writes a simple morning recap.</p>
-              <em class="sample">“Yesterday you finished 4 of 5 on time. 2 tasks need a look today.”</em>
+              <p>Warns if you already have a similar task (e.g., <em>Review Q4 budget</em>), and writes a simple morning recap.</p>
+              <em class="sample">“Yesterday you finished 4/5 on time. 2 overdue tasks need attention today.”</em>
             </div>
           </div>
+
+          <details class="dev-detail">
+            <summary>Full Tier 1 reference table (all 8 deterministic capabilities &amp; signals)</summary>
+            <div class="wiki-table-wrap">
+              <table class="wiki-table">
+                <thead><tr><th>Capability</th><th>Signals used</th><th>What the user sees</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>Deadline-Risk Score (Low / Medium / High)</strong></td><td>Time remaining vs. category average duration, priority, number of checkpoints logged, overdue streak</td><td>“At risk — due in 18h, no checkpoint logged yet.”</td></tr>
+                  <tr><td><strong>Smart Priority Recommendations</strong></td><td>Due date proximity, category urgency, backlog age, overdue status</td><td>“Suggested: High (due tomorrow, currently unset).” One-click Accept / Dismiss.</td></tr>
+                  <tr><td><strong>“What Should I Do Next?” Ranking</strong></td><td>Weighted score: urgency + priority + staleness + available calendar gap</td><td>Top 1–3 focus picks inside the Dashboard card instead of a raw list.</td></tr>
+                  <tr><td><strong>Stale / Neglected Task Detection</strong></td><td>Days since last checkpoint update while <code>state === 'active'</code></td><td>“No update in 5 days — log progress or reschedule?”</td></tr>
+                  <tr><td><strong>Overload &amp; Scheduling Conflict Check</strong></td><td>Count of due tasks per day + existing <code>calendar</code> events</td><td>“Thursday has 7 due tasks and 3 meetings — move 2 to Friday?”</td></tr>
+                  <tr><td><strong>Rule-Based Follow-Up Prompts</strong></td><td>Keyword scan in latest checkpoint note (<code>blocked</code>, <code>waiting</code>, <code>review</code>, <code>pending</code>, <code>call</code>, <code>send</code>)</td><td>“Looks blocked on someone — add a follow-up check for tomorrow?”</td></tr>
+                  <tr><td><strong>Duplicate / Similar Task Warning</strong></td><td>Normalized token / trigram overlap (or Levenshtein similarity) against active tasks</td><td>“Similar active task already exists: Review Q4 budget.”</td></tr>
+                  <tr><td><strong>Daily / Weekly Briefing (Template-Based)</strong></td><td>Counts of due today, overdue, completed on-time vs. late, busiest category, streak</td><td>“Yesterday you finished 4/5 on time. 2 overdue tasks need attention today.”</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </details>
 
           <h3>Learning from your history</h3>
           <p>Once you’ve finished enough tasks, simple math spots real patterns (the same idea applies to the <strong>1,786-task household dataset</strong> described in <a href="https://github.com/vicharanashala/ViDo/blob/main/Idea.md">Idea.md</a> &mdash; 20 recurring task types, 1,779 completed / 7 incomplete, 966 late vs. 813 on-time):</p>
           <ul class="simple-checklist">
-            <li><strong>More realistic deadlines:</strong> If tasks like <em>“tax filing”</em> usually take you 4 days, ViDo gently suggests giving yourself 4 days instead of 2.</li>
-            <li><strong>Repeated tasks:</strong> If you add <em>“Pay electricity bill”</em> around every 30 days, ViDo asks if you want to add it again when day 29 rolls around.</li>
-            <li><strong>When you actually get things done:</strong> Learns patterns like <em>“you finish morning tasks on time, while Friday deadlines often slip.”</em></li>
-            <li><strong>Best day &amp; time suggestions:</strong> Uses your completion patterns and open calendar slots to suggest the best time to schedule a new task.</li>
-            <li><strong>On-time confidence forecast:</strong> Looks at your recent pace and remaining weekly load (e.g., <em>“At your current pace, 3 of this week’s 8 tasks may slip.”</em>).</li>
-            <li><strong>Sudden spike alerts (anomaly detection):</strong> Flags unusual weeks (e.g., <em>“Overdue count is 3&times; above your 4-week average.”</em>).</li>
-            <li><strong>Balanced team workload:</strong> Shows a Team Lead when one person has 8 open tasks and another has 2 &mdash; so work gets shared fairly.</li>
+            <li><strong>Late-completion risk probability:</strong> Estimates risk (e.g., <em>74% chance of finishing late</em>) with top contributing factors once enough history exists.</li>
+            <li><strong>More realistic deadlines:</strong> If tasks like <em>“tax filing”</em> usually take 4 days, ViDo gently suggests Saturday instead of Thursday.</li>
+            <li><strong>Repeated tasks:</strong> If you add <em>“Pay electricity bill”</em> roughly every 14 days, ViDo asks at day 13 if you want to add it for tomorrow.</li>
+            <li><strong>Procrastination / delay patterns:</strong> Learns patterns like <em>“You finish 88% of tasks on time in the morning, but slip on Friday deadlines.”</em></li>
+            <li><strong>Optimal work-day / time suggestions:</strong> Uses a day &times; hour completion heatmap and open calendar slots to suggest the best time for a new task.</li>
+            <li><strong>On-time confidence forecast:</strong> Looks at your recent pace and remaining weekly load (e.g., <em>“At your current pace, 3 of this week’s 8 tasks are likely to slip.”</em>).</li>
+            <li><strong>Sudden spike alerts (anomaly detection):</strong> Flags unusual weeks (e.g., <em>“Overdue count spiked 3&times; above your 4-week average.”</em>).</li>
+            <li><strong>Team workload balancing:</strong> Shows a Team Lead when <em>“Alex has 8 active deliverables (3 overdue); Maya has 2 — consider reassigning.”</em></li>
           </ul>
+
+          <details class="dev-detail">
+            <summary>Full Tier 2 reference table (techniques &amp; ML models)</summary>
+            <div class="wiki-table-wrap">
+              <table class="wiki-table">
+                <thead><tr><th>Capability</th><th>Technique</th><th>Outcome</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>Late-Completion Risk Prediction</strong></td><td>Logistic Regression / Random Forest / Gradient Boosting</td><td>Probability (e.g., <code>74% chance of finishing late</code>) + top contributing factors (task type, day of week, active backlog size).</td></tr>
+                  <tr><td><strong>Realistic Deadline Recommendation</strong></td><td>Quantile estimation (p75 / p80 of historical completion time by category/type)</td><td>“Tasks like this usually take 4 days — consider setting due date to Saturday instead of Thursday.”</td></tr>
+                  <tr><td><strong>Next Recurring Task Prediction</strong></td><td>Inter-arrival time analysis (median gap / exponential smoothing)</td><td>“It’s been 13 days since ‘Pay electricity bill’ (avg every 14 days) — add it for tomorrow?”</td></tr>
+                  <tr><td><strong>Procrastination / Delay Pattern Discovery</strong></td><td>Grouping completion delay by weekday, time of day, priority, and category</td><td>“You finish 88% of tasks on time in the morning, but slip on Friday deadlines.”</td></tr>
+                  <tr><td><strong>Optimal Work-Day / Time Suggestion</strong></td><td>Historical completion heatmap (day &times; hour buckets) + open calendar slots</td><td>Best slot to schedule a newly created task.</td></tr>
+                  <tr><td><strong>Team Workload Balancing</strong></td><td>Active task count, overdue ratio, and avg turnaround per team member</td><td>“Alex has 8 active deliverables (3 overdue); Maya has 2 — consider reassigning.”</td></tr>
+                  <tr><td><strong>Anomaly Detection</strong></td><td>Z-score / IQR against rolling personal or team baselines</td><td>“Overdue count spiked 3&times; above your 4-week average.”</td></tr>
+                  <tr><td><strong>On-Time Confidence Forecasting</strong></td><td>Rolling completion rate + remaining workload capacity</td><td>“At your current pace, 3 of this week’s 8 tasks are likely to slip.”</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </details>
 
           <h3>Easier typing &amp; search</h3>
           <ul class="simple-checklist">
@@ -130,33 +169,40 @@
           <div class="tracker">
             <div>
               <span class="dot sage"></span>
-              <h3>Step 1 · Cold Start (Day 1, 0–9 tasks)</h3>
-              <p>ViDo only uses what’s right on the task (due date, priority, calendar load) plus simple universal checks. Optionally, the user can pick a 10-second preference like <em>“I’m mostly using this for personal / study / work.”</em></p>
-              <p><strong>Says:</strong> <em>“Due tomorrow with no update yet.”</em></p>
+              <h3>Stage 1 · Day 1 — Cold Start (0–9 tasks)</h3>
+              <p>Only uses explicit task signals (<code>dueDate</code>, <code>dueTime</code>, <code>priority</code>, <code>category</code>, <code>checkpoints.length</code>, time since creation/update) plus calendar density. Unlocks overload warnings, stale nudges, rule-based priority hints, quick-add parsing, duplicate warnings, and blocker detection.</p>
+              <p><strong>Says:</strong> <em>“Due soon with no progress update yet.”</em></p>
             </div>
             <div>
               <span class="dot sand"></span>
-              <h3>Step 2 · Warm Start (10–30 tasks)</h3>
-              <p>Now there’s a small bit of history. ViDo gently blends sensible defaults with your real numbers so one weird late task won’t throw everything off.</p>
+              <h3>Stage 2 · Weeks 1–4 — Warm Start (10–30 tasks)</h3>
+              <p>Uses <strong>priors + Bayesian smoothing (shrinkage)</strong> blending a baseline prior (neutral defaults or the 1,786-record dataset) with <strong>rolling medians</strong> (never fragile averages), exact inter-arrival gaps (even 2 repeats gives a first hint), and simple keyword &rarr; category counts.</p>
               <p><strong>Says:</strong> <em>“Based on your last 6 Work tasks, you may want an extra day.”</em></p>
             </div>
             <div>
               <span class="dot blue"></span>
-              <h3>Step 3 · Personalized (50+ tasks)</h3>
-              <p>You’re past cold start completely. Predictions rely mostly on <em>your</em> actual rhythm &mdash; realistic deadlines, repeat reminders, and stronger slip warnings.</p>
+              <h3>Stage 3 · Personalized (50+ completed tasks)</h3>
+              <p>Per-user classical ML earns its keep: calibrated late-risk probability, p75 deadline suggestions, peak day &times; hour completion heatmap, recurring predictions with <strong>confidence intervals</strong>, anomaly detection, and team workload insights.</p>
               <p><strong>Says:</strong> <em>“Friday deadlines tend to slip for you — start today or shift to Monday?”</em></p>
             </div>
           </div>
 
+          <h3>Optional Day-1 preferences (10 seconds, skippable)</h3>
+          <ul class="simple-checklist">
+            <li><strong>Role / use focus</strong> (<code>Individual</code> / <code>Household</code> / <code>Student</code> / <code>Team</code>) &mdash; tunes default wording and baseline category weights.</li>
+            <li><strong>Preferred working hours / days</strong> (e.g., Mon–Fri, 9–6) &mdash; improves scheduling suggestions.</li>
+            <li><strong>Reminder / planning style</strong> (<code>Calm</code> / <code>Proactive</code>) &mdash; controls nudge frequency.</li>
+          </ul>
+
           <div class="analogy-box">
-            <strong>How Warm Start blends smoothly (no sudden jumps):</strong> At <strong>0 tasks</strong>, ViDo uses 100% baseline defaults. At <strong>~5 finished tasks</strong>, it blends roughly 20% your habits / 80% baseline. By <strong>30+ finished tasks</strong>, ~80%+ comes from <em>your</em> actual history &mdash; so one weird late task never wrecks your suggestions.
+            <strong>How Warm Start blends smoothly (Bayesian smoothing / shrinkage):</strong> At <strong>0 tasks</strong>, ViDo uses 100% baseline rule. At <strong>5 completed tasks</strong>, ~20% personal / 80% baseline. By <strong>30+ completed tasks</strong>, ~80%+ comes from <em>your</em> actual history &mdash; so one weird late task never wrecks your predictions.
           </div>
 
           <div class="analogy-box">
-            <strong>Golden rule for Cold Start:</strong> Never show scary numbers like <em>“74% chance you’ll be late”</em> on Day 1. Only show predictions once ViDo has actually earned them &mdash; and always note what they’re based on.
+            <strong>Confidence gating (<code>dataReadiness</code>: <code>cold</code> &rarr; <code>warming</code> &rarr; <code>personalized</code>):</strong> Never show <em>“74% chance you’ll finish late”</em> on Day 1. Keep ML probabilities hidden until minimum sample thresholds are met (e.g., <strong>&ge; 20 completed tasks</strong> for late-risk stats, <strong>&ge; 3 repeats</strong> for recurring suggestions), and always show the reason (<em>“Based on your last 12 Work tasks”</em>).
           </div>
 
-          <p><strong>What about the Demo (<code>/preview</code>)?</strong> The preview uses realistic sample history so visitors can see all three stages immediately, while real accounts start in <strong>Cold Start</strong> and earn personal insights over time.</p>
+          <p><strong>What about the Demo (<code>/preview</code>)?</strong> The preview uses deterministic sample history so visitors experience all three stages immediately. Real <code>/workspace</code> users start cleanly in Stage 1 and see a calm progress note in Insights/Analytics (e.g., <em>“Complete 10 more tasks to unlock personalized deadline patterns”</em> &mdash; motivating, never guilt-driven).</p>
         </section>
 
         <section id="per-person" class="section">

@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import net from 'node:net';
@@ -34,6 +34,19 @@ function firebaseEmulatorPlugin(): Plugin {
     name: 'firebase-emulators',
     apply: 'serve',
     async configureServer(server) {
+      const env = loadEnv(server.config.mode, process.cwd(), '');
+      const projectId = env.VITE_FIREBASE_PROJECT_ID || '';
+      const hasRealConfig =
+        Boolean(env.VITE_FIREBASE_API_KEY?.trim()) &&
+        Boolean(projectId.trim()) &&
+        !projectId.startsWith('demo-');
+      if (env.VITE_USE_FIREBASE_EMULATOR === 'false' || hasRealConfig) {
+        console.log(
+          `\n\x1b[32m[ViDo Emulators]\x1b[0m Real Firebase configured (${projectId || 'env'}); skipping local emulator auto-start.\n`
+        );
+        return;
+      }
+
       const authPort = 9099;
       const firestorePort = 8080;
       const [authRunning, firestoreRunning] = await Promise.all([
@@ -398,9 +411,12 @@ function localTeamSyncPlugin(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), firebaseEmulatorPlugin(), localTeamSyncPlugin()],
   server: {
+    host: '0.0.0.0',
+    port: 5173,
+    allowedHosts: ['.ts.net', 'localhost', '127.0.0.1'],
     proxy: {
       '/api': {
-        target: 'http://localhost:3001',
+        target: 'http://127.0.0.1:3001',
         changeOrigin: true,
         bypass: (req) => {
           if (req.url?.startsWith('/api/local-dev-teams')) {
@@ -409,6 +425,29 @@ export default defineConfig({
           return undefined;
         },
       },
+      // Proxy Firebase Auth Emulator through Vite so sign-in works over
+      // 127.0.0.1, localhost, and Tailscale without exposing port 9099.
+      '/identitytoolkit.googleapis.com': {
+        target: 'http://127.0.0.1:9099',
+        changeOrigin: true,
+      },
+      '/securetoken.googleapis.com': {
+        target: 'http://127.0.0.1:9099',
+        changeOrigin: true,
+      },
+      '/emulator': {
+        target: 'http://127.0.0.1:9099',
+        changeOrigin: true,
+      },
+      '/www.googleapis.com': {
+        target: 'http://127.0.0.1:9099',
+        changeOrigin: true,
+      },
     },
+  },
+  preview: {
+    host: '0.0.0.0',
+    port: 4173,
+    allowedHosts: ['.ts.net', 'localhost', '127.0.0.1'],
   },
 });
