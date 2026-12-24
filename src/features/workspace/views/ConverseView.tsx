@@ -1,9 +1,10 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, FileText, Mic, MicOff, Send, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { CalendarClock, FileText, Mic, Send, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { Badge, Button } from '../../../components/ui';
 import type { SampleTask } from '../../../data/sampleTasks';
 import { answerTaskQuery, parseTaskQuery } from '../../../data/taskQuery';
 import { getTodayDateString } from '../../../utils/dateUtils';
+import { useSpeechInput } from '../useSpeechInput';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
@@ -352,30 +353,34 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
   const todayStr = getTodayDateString();
   const [messages, setMessages] = useState<ChatMessage[]>([{ id: uid('m'), role: 'assistant', createdAt: new Date().toISOString(), text: "I'm Converse. I can help with task and task-booking only. You can type, use voice, or upload a document (PDF/.txt/.md/.csv) and I'll extract booking items using an in-browser graph." }]);
   const [input, setInput] = useState('');
-  const [listening, setListening] = useState(false);
   const [speakingEnabled, setSpeakingEnabled] = useState(false);
   const [graph, setGraph] = useState<DocGraph | null>(null);
   const [pendingDraft, setPendingDraft] = useState<BookingDraft | null>(null);
   const [pendingSlot, setPendingSlot] = useState<{ dueDate?: string; dueTime?: string; title?: string } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const recognitionRef = useRef<any>(null);
-  const answerRef = useRef<(text: string) => void>(() => {});
+  const typedBeforeVoiceRef = useRef('');
   const speakingRef = useRef(false);
-  const voiceBufferRef = useRef('');
-  const voiceTimerRef = useRef<number | null>(null);
-  useEffect(() => { speakingRef.current = speakingEnabled; }, [speakingEnabled]);
   const drafts = useMemo(() => (graph ? graphToDrafts(graph, todayStr) : []), [graph, todayStr]);
 
   useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }); }, [messages]);
-  useEffect(() => () => { clearVoiceTimer(); try { recognitionRef.current?.stop?.(); } catch { /* ignore */ } }, []);
+  useEffect(() => () => window.speechSynthesis?.cancel(), []);
 
   const speak = (text: string) => {
     if (!speakingRef.current) return;
-    const synth = (window as any).speechSynthesis;
-    if (!synth || typeof synth.speak !== 'function') return;
-    synth.cancel();
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    // Chrome can drop an utterance queued right after a needless cancel().
+    if (synth.speaking || synth.pending) synth.cancel();
     const utter = new SpeechSynthesisUtterance(text.slice(0, 500));
     synth.speak(utter);
+  };
+
+  const toggleSpeaking = () => {
+    const enabled = !speakingRef.current;
+    speakingRef.current = enabled;
+    setSpeakingEnabled(enabled);
+    if (enabled) speak('Voice replies are on.');
+    else window.speechSynthesis?.cancel();
   };
 
   const push = (role: Role, text: string, liveTaskList = false) => {
@@ -589,68 +594,20 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
     if (graph) { push('assistant', retrieveGraphAnswer(graph, text, todayStr)); return; }
     push('assistant', "I can book tasks. Tell me what to book and when, for example: \"Book a task to submit report tomorrow at 10:00\". You can also upload a document and I'll extract task bookings from it.");
   };
-  answerRef.current = answer;
-  const clearVoiceTimer = () => {
-    if (voiceTimerRef.current) { window.clearTimeout(voiceTimerRef.current); voiceTimerRef.current = null; }
-  };
 
-  const finalizeVoice = () => {
-    clearVoiceTimer();
-    const transcript = normalizeSpace(voiceBufferRef.current);
-    voiceBufferRef.current = '';
-    try { recognitionRef.current?.stop?.(); } catch { /* ignore */ }
-    setListening(false);
-    setInput('');
-    if (transcript) answerRef.current(transcript);
-  };
-
-  const scheduleVoiceFinalize = () => {
-    clearVoiceTimer();
-    // Wait for a long pause (12s) before sending, so the user can continue speaking.
-    voiceTimerRef.current = window.setTimeout(() => {
-      finalizeVoice();
-    }, 12000);
-  };
+  const withTypedText = (spoken: string) => normalizeSpace(`${typedBeforeVoiceRef.current} ${spoken}`);
+  const voice = useSpeechInput({
+    onTranscript: (text) => setInput(withTypedText(text)),
+    onComplete: (text) => { setInput(''); answer(withTypedText(text)); },
+    onError: (message) => push('assistant', message),
+  });
+  const { listening } = voice;
 
   const startVoice = () => {
-    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) { push('assistant', 'Voice input is not supported in this browser. You can still type your task request.'); return; }
-    const rec = new SR();
-    recognitionRef.current = rec;
-    voiceBufferRef.current = '';
-    rec.lang = 'en-US';
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.maxAlternatives = 1;
-    rec.onresult = (e: any) => {
-      let finalText = '';
-      for (let i = e.resultIndex; i < e.results.length; i += 1) {
-        const res = e.results[i];
-        if (res?.isFinal) finalText += `${res[0]?.transcript || ''} `;
-      }
-      if (finalText.trim()) {
-        voiceBufferRef.current = normalizeSpace(`${voiceBufferRef.current} ${finalText}`);
-        setInput(voiceBufferRef.current);
-      }
-      // Restart silence timer on any speech activity/result.
-      scheduleVoiceFinalize();
-    };
-    rec.onerror = () => { clearVoiceTimer(); setListening(false); };
-    rec.onend = () => {
-      // If we still have buffered text and timer already handled it, nothing to do.
-      if (listening) {
-        // Some browsers end unexpectedly; keep listening state consistent.
-        setListening(false);
-      }
-    };
-    setListening(true);
-    rec.start();
-    scheduleVoiceFinalize();
-  };
-
-  const stopVoice = () => {
-    // Manual stop sends what we have immediately.
-    finalizeVoice();
+    // Otherwise the microphone picks up the reply being read aloud.
+    window.speechSynthesis?.cancel();
+    typedBeforeVoiceRef.current = input;
+    voice.start();
   };
 
   const handleDocUpload = async (file: File | null) => {
@@ -680,7 +637,7 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
     }
   };
 
-  const send = () => { const v = input; setInput(''); answer(v); };
+  const send = () => { voice.cancel(); const v = input; setInput(''); answer(v); };
 
   return (
     <div className={`grid grid-cols-1 lg:grid-cols-12 lg:overflow-hidden ${isPreview ? 'lg:h-[calc(100vh-114px)]' : 'lg:h-[calc(100vh-72px)]'}`}>
@@ -693,7 +650,7 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
               <p className="text-[13px] text-[var(--muted)] mt-1.5">Voice + chat for task and task booking. Upload a PDF/text document to extract bookings with an in-browser graph.</p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <Button variant="ghost" size="sm" onClick={() => setSpeakingEnabled((v) => !v)} aria-label={speakingEnabled ? 'Disable voice replies' : 'Enable voice replies'}>
+              <Button variant="ghost" size="sm" onClick={toggleSpeaking} aria-label={speakingEnabled ? 'Disable voice replies' : 'Enable voice replies'}>
                 {speakingEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
                 <span className="hidden sm:inline">{speakingEnabled ? 'Voice on' : 'Voice off'}</span>
               </Button>
@@ -721,19 +678,42 @@ export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTask
               <Button size="sm" variant="ghost" onClick={() => { setPendingDraft(null); push('assistant', 'Okay, cancelled that booking draft.'); }}>Cancel</Button>
             </div>
           )}
+          <p role="status" className={listening ? 'flex items-center gap-2 text-[13px] font-semibold text-[var(--red)]' : 'sr-only'}>
+            {listening && (
+              <>
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--red)] animate-pulse motion-reduce:animate-none" />
+                Listening… speak now
+              </>
+            )}
+          </p>
           <div className="flex items-end gap-2">
             <label className="inline-flex items-center justify-center h-10 w-10 rounded-[10px] border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] cursor-pointer shrink-0" title="Upload document">
               <FileText className="w-4 h-4" />
               <input type="file" className="hidden" accept=".pdf,.txt,.md,.csv,.log,.json,text/plain,text/markdown,text/csv,application/json,application/pdf" onChange={(e) => { const f = e.target.files?.[0] || null; void handleDocUpload(f); e.currentTarget.value = ''; }} />
             </label>
-            <button type="button" onClick={listening ? stopVoice : startVoice} className={`inline-flex items-center justify-center h-10 w-10 rounded-[10px] border shrink-0 cursor-pointer ${listening ? 'bg-[var(--red-soft)] text-[var(--red)] border-[var(--red)]/30' : 'border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]'}`} aria-label={listening ? 'Stop voice input' : 'Start voice input'} title={listening ? 'Stop listening' : 'Voice input'}>
-              {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            <button
+              type="button"
+              onClick={listening ? voice.stop : startVoice}
+              className={`relative inline-flex items-center justify-center h-10 w-10 rounded-[10px] border shrink-0 cursor-pointer ${listening ? 'bg-[var(--red)] text-[var(--surface)] border-[var(--red)]' : 'border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]'}`}
+              aria-label={listening ? 'Stop voice input' : 'Start voice input'}
+              title={listening ? 'Listening. Select to stop and send.' : 'Voice input'}
+            >
+              {listening ? (
+                <>
+                  <span aria-hidden="true" className="absolute inset-0 rounded-[10px] bg-[var(--red)] opacity-40 animate-ping motion-reduce:hidden" />
+                  <span aria-hidden="true" data-testid="listening-bars" className="relative flex items-center gap-[3px] h-4">
+                    {[0, 150, 300, 450].map((delay) => (
+                      <span key={delay} className="listening-bar w-[3px] h-full rounded-full bg-current" style={{ animationDelay: `-${delay}ms` }} />
+                    ))}
+                  </span>
+                </>
+              ) : <Mic className="w-4 h-4" />}
             </button>
             <textarea
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => { voice.cancel(); setInput(e.target.value); }}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-              placeholder='Ask about tasks or say "Book a task..."'
+              placeholder={listening ? 'Pause, or select the red button, to send.' : 'Ask about tasks or say "Book a task..."'}
               rows={2}
               className="flex-1 min-w-0 rounded-[12px] border border-[var(--line-strong)] bg-[var(--input-bg)] px-3.5 py-2.5 text-[14px] text-[var(--ink)] placeholder:text-[var(--faint)] outline-none focus:border-[var(--focus-ring)] resize-none"
             />

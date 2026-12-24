@@ -444,3 +444,16 @@ a {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Converse microphone button while it is listening */
+@keyframes listening-bar {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+.listening-bar {
+  animation: listening-bar 900ms ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .listening-bar { animation: none; }
+  .listening-bar:nth-child(odd) { transform: scaleY(0.5); }
+}
